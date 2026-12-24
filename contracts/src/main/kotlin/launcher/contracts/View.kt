@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -31,6 +31,9 @@ data class View(
     val granted: Set<Access> = emptySet(),
     val offered: Set<Access> = Access.entries.toSet(),
     val isHome: Boolean = false,
+    /** Whether the launcher is on the screen, and whether the phone is unlocked and in use. */
+    val onScreen: Boolean = false,
+    val awake: Boolean = true,
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
 )

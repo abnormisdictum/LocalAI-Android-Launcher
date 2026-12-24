@@ -51,6 +51,7 @@ import launcher.contracts.Event
 import launcher.contracts.Line
 import launcher.contracts.Page
 import launcher.contracts.View
+import launcher.contracts.Wake
 
 /** The home screen: the time, what was said, the voice line, a few apps and the way to all of them. */
 @Composable
@@ -141,7 +142,7 @@ private fun AskBar(view: View, on: (Event) -> Unit) {
         BasicTextField(
             words, { words = it }, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = "Ask or tell your phone" }, textStyle = Type.body.copy(color = colours.ink), maxLines = 4,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, cursorBrush = SolidColor(colours.accent),
-        ) { field -> if (words.isEmpty()) Text(if (view.listening) "Listening" else "Type instead", style = Type.body, color = colours.soft); field() }
+        ) { field -> if (words.isEmpty()) Text(hint(view), style = Type.body, color = colours.soft); field() }
         when {
             words.isNotBlank() -> RoundButton(Icons.send, "Send", strong = true, onClick = send)
             view.listening -> RoundButton(Icons.stop, "Done speaking", strong = true) { on(Event.DoneSpeaking) }
@@ -149,6 +150,12 @@ private fun AskBar(view: View, on: (Event) -> Unit) {
             else -> RoundButton(Icons.mic, "Speak", strong = true) { on(Event.Speak) }
         }
     }
+}
+
+private fun hint(view: View) = when {
+    view.listening -> "Listening"
+    view.choices.wake == Wake.NEVER -> "Type instead"
+    else -> "Say “${view.choices.wakeWords}”, or type"
 }
 
 @Composable

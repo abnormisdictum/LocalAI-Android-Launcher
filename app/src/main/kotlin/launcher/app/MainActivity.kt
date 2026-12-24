@@ -60,6 +60,11 @@ class MainActivity : ComponentActivity() {
         app.orchestrator.shown()
     }
 
+    override fun onPause() {
+        app.orchestrator.hidden()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         if (app.phone.screen === this) app.phone.screen = null
         super.onDestroy()

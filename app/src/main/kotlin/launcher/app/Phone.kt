@@ -20,6 +20,9 @@ interface Phone {
 
     suspend fun becomeHome()
 
+    /** Brings the launcher to the front. Android lets only the home app do this from behind another app. */
+    fun show()
+
     /** Shows one of Android's own [question]s; true when the person agrees. */
     suspend fun agrees(question: Intent): Boolean
 

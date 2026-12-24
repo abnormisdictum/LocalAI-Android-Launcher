@@ -1,6 +1,7 @@
 package launcher.engine
 
 import java.io.File
+import launcher.contracts.Problem
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import org.junit.Assert.assertArrayEquals
@@ -30,6 +31,12 @@ class EngineTest {
         val answer = readAnswer("""{"content":"{\"name\": \"call\", \"arguments\": {\"person\": \"Sam\"}}"}""", tools)
         assertEquals(mapOf("person" to "Sam"), answer.calls.single().values)
         assertEquals("", answer.text)
+    }
+
+    @Test fun `spells wake words in the model's pieces`() {
+        val pieces = pieces(sequenceOf("▁ 20", "▁HE 40", "Y 17", "LU 90", "L 5", "U 28", "N 9", "A 25", "' 13"))
+        assertEquals("▁HE Y ▁ LU N A", spell(" hey  Lúna", pieces))
+        assertThrows(Problem::class.java) { spell("Hey 2", pieces) }
     }
 
     @Test fun `other JSON is only text`() = assertEquals("{\"name\": \"Bob\"}", readAnswer("""{"content":"{\"name\": \"Bob\"}"}""", tools).text)
