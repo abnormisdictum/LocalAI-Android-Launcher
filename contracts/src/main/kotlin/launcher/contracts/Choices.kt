@@ -2,6 +2,9 @@ package launcher.contracts
 
 enum class Theme { FOLLOW_PHONE, LIGHT, DARK, BLACK, HIGH_CONTRAST, WALLPAPER }
 
+/** How the list of all apps looks. */
+enum class DrawerStyle { LIST, NAMES, LETTERS, GRID, LARGE_GRID }
+
 /** Everything the person chose in settings. The server's key is kept apart and encrypted. */
 data class Choices(
     val server: Server? = null,
@@ -15,4 +18,7 @@ data class Choices(
     val pinned: List<String> = emptyList(),
     val setUp: Boolean = false,
     val projectId: String = "",
+    val drawer: DrawerStyle = DrawerStyle.LIST,
+    /** How the AI should talk and behave, in the person's own words. */
+    val wishes: String = "",
 )

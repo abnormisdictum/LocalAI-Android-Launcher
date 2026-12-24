@@ -1,10 +1,12 @@
 package launcher.drawing
 
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +40,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import launcher.contracts.App
+import launcher.contracts.Event
 
 internal val LocalPalette = compositionLocalOf { LIGHT }
 
@@ -114,6 +118,16 @@ internal fun AppIcon(app: App, size: Int) {
     val icon by produceState<ImageBitmap?>(null, app, icons) { value = withContext(Dispatchers.IO) { icons(app)?.toBitmap(ICON_PIXELS, ICON_PIXELS)?.asImageBitmap() } }
     Box(Modifier.size(size.dp).raised(CircleShape), contentAlignment = Alignment.Center) {
         icon?.let { Image(it, null, Modifier.fillMaxSize()) } ?: Text(app.label.take(1).uppercase(), style = Type.strong, color = LocalPalette.current.soft)
+    }
+}
+
+/** An app as its icon with the name below: a tap opens it, a long press shows more. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AppTile(app: App, size: Int, modifier: Modifier, on: (Event) -> Unit) {
+    Column(modifier.combinedClickable(onLongClickLabel = "More", onLongClick = { on(Event.LongPress(app)) }) { on(Event.Open(app)) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        AppIcon(app, size)
+        Text(app.label, style = Type.small, color = LocalPalette.current.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

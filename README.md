@@ -10,7 +10,8 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
 - **Asks first.** It always asks before it calls, sends or remembers anything. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
-- **All apps.** A normal app list with search, for when you'd rather not talk. It updates when apps come and go.
+- **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
+- **Your way.** Write how the AI should talk and behave. It can't change what needs your yes.
 - **Assistant.** It can be the phone's digital assistant. The gesture opens the home screen, listening.
 - **Chats** are saved on the server in a project named "Launcher".
 - **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.

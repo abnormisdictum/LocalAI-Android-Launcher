@@ -1,9 +1,7 @@
 package launcher.drawing
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,12 +42,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import kotlinx.coroutines.delay
-import launcher.contracts.App
 import launcher.contracts.Event
 import launcher.contracts.Line
 import launcher.contracts.Page
@@ -150,22 +145,13 @@ private fun AskBar(view: View, on: (Event) -> Unit) {
 @Composable
 private fun Dock(view: View, on: (Event) -> Unit) {
     val pinned = view.choices.pinned.mapNotNull { id -> view.apps.find { it.id == id } }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { pinned.forEach { DockApp(it, on) } }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { pinned.forEach { AppTile(it, 54, Modifier.width(76.dp), on) } }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button) { on(Event.Go(Page.DRAWER)) }.heightIn(min = 48.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         Icon(Icons.apps, null, tint = LocalPalette.current.ink)
         Text("All apps", style = Type.button, color = LocalPalette.current.ink)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DockApp(app: App, on: (Event) -> Unit) {
-    Column(Modifier.width(76.dp).combinedClickable(onLongClickLabel = "More", onLongClick = { on(Event.LongPress(app)) }) { on(Event.Open(app)) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        AppIcon(app, 54)
-        Text(app.label, style = Type.small, color = LocalPalette.current.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

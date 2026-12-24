@@ -40,6 +40,8 @@ import launcher.contracts.View
 internal fun SetupPage(view: View, on: (Event) -> Unit) = PageOf("Make this your home screen", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Connect to LocalAI", view.choices.server?.address ?: "The only server this app talks to", { on(Event.Go(Page.SERVER)) }) { Done(view.check.models.isNotEmpty()) }
     SETUP.forEach { access -> ACCESS.getValue(access).let { (name, why) -> SettingRow(name, why, { on(Event.Allow(access)) }) { Done(access in view.granted, "Allow") } } }
+    SettingRow("How the AI treats you", "Optional: tell it how to talk and behave", { on(Event.Go(Page.WISHES)) }) { Done(view.choices.wishes.isNotEmpty(), "Write") }
+    SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) }) { Done(false, "Choose") }
     SettingRow("Set as home app", "You can change back in Settings", { on(Event.BecomeHome) }) { Done(view.isHome) }
     SettingRow("Open it from anywhere", "Optional: choose it as your digital assistant app", { on(Event.OpenSettings(SettingsPage.ASSISTANT)) })
     WideButton("Start", Modifier.fillMaxWidth(), strong = true) { on(Event.Choose(view.choices.copy(setUp = true))); on(Event.Go(Page.HOME)) }
@@ -52,9 +54,11 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
+    SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
+    SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
     SettingRow("Home app and assistant", if (view.isHome) "This launcher is your home app" else "Not your home app yet", { on(Event.Go(Page.HOME_APP)) })
 }
 
@@ -139,7 +143,7 @@ internal fun HomeAppPage(view: View, on: (Event) -> Unit) = PageOf("Home app and
 private fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) = SettingRow(title, detail, { onChange(!on) }) { Switch(on, onChange) }
 
 @Composable
-private fun ChoiceRow(title: String, detail: String, chosen: Boolean, onChoose: () -> Unit) = SettingRow(title, detail, onChoose) { RadioButton(chosen, onChoose) }
+internal fun ChoiceRow(title: String, detail: String, chosen: Boolean, onChoose: () -> Unit) = SettingRow(title, detail, onChoose) { RadioButton(chosen, onChoose) }
 
 private fun nameOf(theme: Theme) = when (theme) {
     Theme.FOLLOW_PHONE -> "Follow my phone" to "Light or dark, as your phone is set"

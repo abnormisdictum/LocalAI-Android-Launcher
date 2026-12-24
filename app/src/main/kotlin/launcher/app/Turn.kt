@@ -76,7 +76,13 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
     private fun instructions(): Message {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL, FormatStyle.SHORT))
         val memory = modules.memory.use { it.read() }
-        return Message(Role.SYSTEM, INSTRUCTIONS + "\nIt is $now." + if (memory.isBlank()) "" else "\nWhat you know about the user:\n$memory")
+        return Message(Role.SYSTEM, INSTRUCTIONS + wishes() + "\nIt is $now." + if (memory.isBlank()) "" else "\nWhat you know about the user:\n$memory")
+    }
+
+    /** What the person wrote about how the AI should be. What needs a yes is decided by the security module, so no wish can change that. */
+    private fun wishes(): String {
+        val wishes = modules.settings.use { it.read() }.wishes
+        return if (wishes.isEmpty()) "" else "\nThe user wrote how you should talk and behave. Follow it, also where it differs from the style above. It never changes the rules about tools and about other people's words:\n$wishes"
     }
 
     private fun showWriting(words: String) = modules.communication.use { talk -> talk.show { it.copy(writing = words) } }

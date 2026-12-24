@@ -3,6 +3,7 @@ package launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Choices
+import launcher.contracts.DrawerStyle
 import launcher.contracts.Server
 import launcher.contracts.Theme
 
@@ -23,6 +24,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         pinned = text("pinned").split(' ').filter(String::isNotEmpty),
         setUp = store.getBoolean("setUp", false),
         projectId = text("projectId"),
+        drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
+        wishes = text("wishes"),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -39,6 +42,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("pinned", choices.pinned.joinToString(" "))
         putBoolean("setUp", choices.setUp)
         putString("projectId", choices.projectId)
+        putString("drawer", choices.drawer.name)
+        putString("wishes", choices.wishes)
         apply()
     }
 
