@@ -57,7 +57,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
             is Action.Call -> { need(Access.PHONE, "make calls"); modules.calls.use { it.call(action.to) } }
-            is Action.SendText -> { need(Access.TEXTS, "send texts"); modules.texts.use { it.send(action.to, action.text) } }
+            is Action.SendText -> { need(Access.SEND_TEXTS, "send texts"); modules.texts.use { it.send(action.to, action.text) } }
             is Action.WriteWhatsApp, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb -> openLink(action)
             is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent) }
             is Action.Brightness -> { need(Access.BRIGHTNESS, "change the brightness"); modules.phoneSettings.use { it.brightness(action.percent) } }
@@ -81,7 +81,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     /** The latest texts, with login codes hidden before anything else sees them. */
     private suspend fun texts(from: String): String {
-        need(Access.TEXTS, "read texts")
+        need(Access.READ_TEXTS, "read texts")
         val named = modules.texts.use { it.latest(lately()) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
         val wanted = named.filter { from.isBlank() || it.from.contains(from.trim(), ignoreCase = true) }.take(MOST_TEXTS)
         return if (wanted.isEmpty()) "No texts in the last two days." else wanted.joinToString("\n", transform = ::oneLine)

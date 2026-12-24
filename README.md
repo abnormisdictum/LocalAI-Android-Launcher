@@ -30,7 +30,7 @@ Working without the server (AI, speech recognition and voices on the phone, with
 
 ## Install
 
-Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. For texts and calls, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
+Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts, so there is an edition without that, which can still send them. For texts and calls, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
 
 ## How it is built
 
@@ -53,6 +53,7 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 ```
 ./gradlew checkRules test lintRelease   # what every pull request must pass
 ./gradlew assembleRelease               # the APK, in app/build/outputs/apk/release
+./gradlew assembleRelease -PwithoutReadingTexts   # an edition that Play Protect lets you install
 ```
 
 After changing a library's version, run the same tasks once with `--write-verification-metadata sha256` and review the difference.

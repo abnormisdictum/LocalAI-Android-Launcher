@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.os.Build
@@ -17,10 +18,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
+import launcher.contracts.Problem
 
 /** The phone as the open [screen] sees it. */
 class AndroidPhone(private val context: Context) : Phone {
     @Volatile var screen: MainActivity? = null
+
+    /** What this edition asks Android for: some are built with less. */
+    override val offered: Set<Access> by lazy {
+        val declared = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        Access.entries.filter { declared.toList().containsAll(permissions(it)) }.toSet()
+    }
 
     private val roles get() = context.getSystemService(RoleManager::class.java)
 
@@ -30,6 +38,7 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
+        if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
         if (access == Access.BRIGHTNESS) ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         else ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         return has(access)
@@ -46,7 +55,8 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
         Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
         Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)
-        Access.TEXTS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
+        Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
+        Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
         Access.BRIGHTNESS -> emptyList()
     }

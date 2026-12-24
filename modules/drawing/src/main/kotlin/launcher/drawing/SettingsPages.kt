@@ -110,7 +110,7 @@ private fun ModelChoice(title: String, use: Use, models: List<Model>, chosen: St
 
 @Composable
 internal fun AccessPage(view: View, on: (Event) -> Unit) = PageOf("What it can use", { on(Event.Go(Page.SETTINGS)) }) {
-    ACCESS.forEach { (access, words) -> SettingRow(words.first, words.second, { on(Event.Allow(access)) }) { Text(if (access in view.granted) "Allowed" else "Allow", style = Type.button, color = if (access in view.granted) LocalPalette.current.soft else LocalPalette.current.accent) } }
+    ACCESS.filterKeys { it in view.offered }.forEach { (access, words) -> SettingRow(words.first, words.second, { on(Event.Allow(access)) }) { Text(if (access in view.granted) "Allowed" else "Allow", style = Type.button, color = if (access in view.granted) LocalPalette.current.soft else LocalPalette.current.accent) } }
     Words("Calls, texts and WhatsApp messages always wait for your yes. Login codes in your texts are hidden and never sent to your server.")
     Words("If Android refuses texts or calls because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
     WideButton("Open the app's page", Modifier.fillMaxWidth()) { on(Event.OpenSettings(SettingsPage.THIS_APP)) }
@@ -158,6 +158,7 @@ private val ACCESS = mapOf(
     Access.CONTACTS to ("Contacts" to "So that “call Dad” works"),
     Access.PHONE to ("Phone" to "Place calls, after your yes"),
     Access.MISSED_CALLS to ("Missed calls" to "Tell you who called"),
-    Access.TEXTS to ("Text messages" to "Read them, and send after your yes"),
+    Access.SEND_TEXTS to ("Send texts" to "After your yes"),
+    Access.READ_TEXTS to ("Read texts" to "Tell you what people wrote"),
     Access.BRIGHTNESS to ("Brightness" to "Change how bright the screen is"),
 )

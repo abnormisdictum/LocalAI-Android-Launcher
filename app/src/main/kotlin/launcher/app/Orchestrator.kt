@@ -45,7 +45,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** The launcher came to the front. */
     fun shown() {
-        run { view.update { it.copy(granted = phone.granted, isHome = phone.isHome) } }
+        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome) } }
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }

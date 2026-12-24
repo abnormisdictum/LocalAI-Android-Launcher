@@ -28,6 +28,7 @@ data class View(
     val check: ServerCheck = ServerCheck(),
     val visits: List<Visit> = emptyList(),
     val granted: Set<Access> = emptySet(),
+    val offered: Set<Access> = Access.entries.toSet(),
     val isHome: Boolean = false,
     val broken: List<String> = emptyList(),
 )

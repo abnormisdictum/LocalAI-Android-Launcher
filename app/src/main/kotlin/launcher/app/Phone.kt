@@ -5,6 +5,7 @@ import launcher.contracts.Access
 /** What the orchestrator needs from Android that only an open screen can give. */
 interface Phone {
     val granted: Set<Access>
+    val offered: Set<Access>
     val isLocked: Boolean
     val isHome: Boolean
 
