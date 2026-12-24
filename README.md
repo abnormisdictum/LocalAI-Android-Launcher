@@ -22,7 +22,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ### Without the server
 
-The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. The phone answers only when you choose so: when the server is away, or always.
+The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on by themselves after a restart. The phone answers only when you choose so: when the server is away, or always.
 
 | For | Tried with the launcher | Download |
 |---|---|---|

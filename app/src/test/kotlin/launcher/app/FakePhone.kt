@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Process
 import android.os.UserHandle
 import android.provider.ContactsContract.CommonDataKinds.Phone as Rows
+import java.util.concurrent.CopyOnWriteArrayList
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
@@ -64,7 +65,7 @@ fun know(vararg people: Pair<String, String>) = ShadowContentResolver.registerPr
 
 /** One calendar, and the appointments that are put into it. */
 class FakeCalendar : ContentProvider() {
-    val kept = mutableListOf<ContentValues>()
+    val kept = CopyOnWriteArrayList<ContentValues>()
 
     override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = MatrixCursor(columns!!).apply {
         if ("instances" in uri.path!!) kept.forEach { one -> addRow(columns.map { one.get(when (it) { "begin" -> "dtstart"; "end" -> "dtend"; else -> it }) }) }

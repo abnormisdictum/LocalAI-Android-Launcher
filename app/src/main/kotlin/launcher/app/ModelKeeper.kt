@@ -27,6 +27,9 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
         modules.store.use { it.keep(part, offer.name, print) }
     }
 
+    /** What the person asked for before the launcher was stopped. */
+    fun unfinished(): List<Offer> = modules.downloads.use { it.unfinished() }
+
     fun stop(offer: Offer) = modules.downloads.use { it.stop(offer) }
 
     /** Takes in a file that the person picks on the phone. */

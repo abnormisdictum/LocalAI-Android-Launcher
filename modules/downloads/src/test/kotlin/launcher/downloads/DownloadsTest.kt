@@ -1,5 +1,6 @@
 package launcher.downloads
 
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -9,13 +10,15 @@ import kotlinx.coroutines.test.runTest
 import launcher.contracts.Download
 import launcher.contracts.Offer
 import launcher.contracts.Problem
+import launcher.contracts.Use
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadsTest {
     private var list = emptyList<Download>()
-    private val downloads = Downloads { change -> list = change(list) }
+    private val file = File.createTempFile("downloads", "").apply { delete() }
+    private val downloads = Downloads(file) { change -> list = change(list) }
     private val names get() = list.map { it.offer.name }
     private val going get() = list.filter { it.started && it.problem.isEmpty() }.map { it.offer.name }
 
@@ -65,5 +68,29 @@ class DownloadsTest {
         Slow("a").begin(this)
         assertEquals(listOf("a"), names)
         a.end.complete(Unit)
+    }
+
+    @Test fun `knows after a restart what was still to come`() = runTest {
+        val whole = Offer("Qwen", "https://a.example/q", "Thinks", Use.CHAT, 7, "f".repeat(64))
+        val all = listOf("a", "b", "c").map(::Slow).onEach { it.begin(this) }
+        val job = launch { downloads.bring(whole) {} }
+        runCurrent()
+        downloads.stop(all[1].offer)
+        all[0].end.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(all[2].offer, whole), Downloads(file) {}.unfinished())
+        all[2].end.completeExceptionally(Problem("No network."))
+        job.join()
+        assertEquals(listOf(all[2].offer), Downloads(file) {}.unfinished())
+    }
+
+    @Test fun `a picked file isn't remembered, and a damaged list is an empty one`() = runTest {
+        val end = CompletableDeferred<Unit>()
+        launch { downloads.bring(Offer("Picked", "")) { end.await() } }
+        runCurrent()
+        assertTrue(downloads.unfinished().isEmpty())
+        end.complete(Unit)
+        file.writeText("[{")
+        assertTrue(downloads.unfinished().isEmpty())
     }
 }

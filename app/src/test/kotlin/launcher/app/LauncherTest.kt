@@ -428,6 +428,16 @@ class LauncherTest {
         waitFor("an empty list") { view.offline.downloads.isEmpty() }
     }
 
+    @Test fun `downloads go on by themselves after a restart`() {
+        choices = choices.copy(anyNetwork = true)
+        fake.answers["GET /tiny"] = "GGUF model"
+        File(app.filesDir, "downloads.json").writeText("""[{"name":"tiny","link":"${fake.address}/tiny"}]""")
+        open()
+        app.orchestrator.start()
+        waitFor("the model") { view.offline.kept.map { it.name } == listOf("tiny") && view.offline.downloads.isEmpty() }
+        assertEquals("[]", File(app.filesDir, "downloads.json").readText())
+    }
+
     @Test fun `large downloads wait for Wi-Fi unless the person allows more`() {
         open()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_MOBILE, 0, true, NetworkInfo.State.CONNECTED))

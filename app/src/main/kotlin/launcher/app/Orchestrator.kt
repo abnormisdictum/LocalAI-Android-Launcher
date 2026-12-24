@@ -54,6 +54,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
         run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) } } } }
+        run { keeper.unfinished().forEach { offer -> run { keeper.fetch(offer) } } }
         waiting?.cancel()
         waiting = run { view.map(::awaited).distinctUntilChanged().collectLatest { words -> while (words != null) waitFor(words) } }
     }
