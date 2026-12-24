@@ -36,7 +36,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
     private val keeper = ModelKeeper(modules, phone)
-    private val voice = Voice(modules, phone)
+    private val voice = Voice(modules, phone, scope, upkeep::needModels)
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, Doer(modules, phone, consent, upkeep), upkeep)
@@ -156,8 +156,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Waits for the wake word [words] and answers what is said after it. After a fault it rests a moment. */
     private suspend fun waitFor(words: String) {
         try {
-            val speech = voice.listenAfter(words, ::comeForward) ?: return
-            ask { upkeep.needModels(); talk(voice.understand(speech)) }.join()
+            val coming = voice.listenAfter(words, ::comeForward) ?: return
+            ask { talk(voice.text(coming)) }.join()
         } catch (problem: Problem) {
             notice(problem.message)
             delay(REST_MS)

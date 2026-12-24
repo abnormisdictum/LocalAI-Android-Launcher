@@ -4,47 +4,30 @@ import android.content.res.AssetManager
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
-import launcher.contracts.Pause
 
-/** Hears when someone speaks and when they stop, with a small model that is packed into the app. */
-class SpeechDetector(private val assets: AssetManager) : AutoCloseable {
-    private var pause = Pause.NORMAL
-    private var vad = detector()
+/** Hears whether someone is speaking, with a small model that is packed into the app. */
+class SpeechDetector(assets: AssetManager) : AutoCloseable {
+    private val vad = Vad(assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(MODEL, minSilenceDuration = SILENCE_S, maxSpeechDuration = LONGEST_S)))
 
-    private fun detector() = Vad(assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(MODEL, minSilenceDuration = pause.seconds, maxSpeechDuration = LONGEST_S)))
-
-    /** True while someone is speaking. */
-    val speaking: Boolean get() = vad.isSpeechDetected()
-
-    /** Forgets what it heard before, to start afresh. Someone who is silent for [wanted] has finished. */
-    fun start(wanted: Pause) {
-        if (wanted != pause) {
-            pause = wanted
-            vad.release()
-            vad = detector()
-        }
+    /** Forgets what it heard before, to start afresh. */
+    fun start() {
         vad.clear()
         vad.reset()
     }
 
-    /** Adds [sound], 16 kHz; gives what was said once a pause follows it, otherwise null. */
-    fun add(sound: FloatArray): FloatArray? {
+    /** Adds [sound], 16 kHz; true while someone is speaking, and for [SILENCE_S] after. */
+    fun hears(sound: FloatArray): Boolean {
         vad.acceptWaveform(sound)
-        return take()
+        vad.clear() // it keeps the speech too, which nobody here needs
+        return vad.isSpeechDetected()
     }
-
-    /** What was said so far, when listening ends before a pause; null when nobody spoke. */
-    fun finish(): FloatArray? {
-        vad.flush()
-        return take()
-    }
-
-    private fun take(): FloatArray? = if (vad.empty()) null else vad.front().samples.also { vad.clear() }
 
     override fun close() = vad.release()
 
-    private companion object {
-        const val MODEL = "silero_vad.onnx"
-        const val LONGEST_S = 30f
+    companion object {
+        /** So long a silence isn't just the space between two words. */
+        const val SILENCE_S = 0.4f
+        private const val MODEL = "silero_vad.onnx"
+        private const val LONGEST_S = 30f
     }
 }
