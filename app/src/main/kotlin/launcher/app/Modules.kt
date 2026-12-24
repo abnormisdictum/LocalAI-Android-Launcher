@@ -1,0 +1,73 @@
+package launcher.app
+
+import android.content.Context
+import java.io.File
+import java.io.InputStream
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import launcher.backend.Library
+import launcher.backend.Models
+import launcher.backend.ServerMind
+import launcher.calls.Calls
+import launcher.catalogue.Catalogue
+import launcher.chats.Chats
+import launcher.communication.Communication
+import launcher.connection.ConnectionManager
+import launcher.contacts.Contacts
+import launcher.contracts.Shortcut
+import launcher.contracts.View
+import launcher.contracts.WebRequest
+import launcher.contracts.Wire
+import launcher.deeplink.DeepLinks
+import launcher.engine.SpeechDetector
+import launcher.memory.Memory
+import launcher.phonesettings.PhoneSettings
+import launcher.router.DataRouter
+import launcher.scanner.AppScanner
+import launcher.security.Security
+import launcher.settings.SettingsHandler
+import launcher.sound.SoundBox
+import launcher.texts.Texts
+import launcher.translator.Translator
+
+/** Every module, each in its own [Slot]. This is the only place that knows how they are made and what each is handed. */
+class Modules(context: Context, private val view: MutableStateFlow<View>) {
+    /** What apps offer, as of the last scan. */
+    @Volatile var shortcuts: List<Shortcut> = emptyList()
+
+    private val slots = mutableListOf<Slot<*>>()
+
+    val settings = slot("Settings") { SettingsHandler(context) }
+    val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
+    val library = slot("LocalAI") { Library(wire) }
+    val router = slot("Data router") { DataRouter(ServerMind(wire, ::models)) { null } }
+    val communication = slot("Conversation") { Communication(view) }
+    val sound = slot("Sound") { SoundBox(context) }
+    val engine = slot("Listening") { SpeechDetector(context.assets) }
+    val scanner = slot("App scanner") { AppScanner(context) }
+    val catalogue = slot("Actions") { Catalogue({ view.value.apps }) { shortcuts } }
+    val security = slot("Security") { Security() }
+    val translator = slot("Translator") { Translator() }
+    val links = slot("App links") { DeepLinks(context) }
+    val contacts = slot("Contacts") { Contacts(context) }
+    val calls = slot("Calls") { Calls(context) }
+    val texts = slot("Texts") { Texts(context) }
+    val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
+    val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
+    val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
+
+    val all: List<Slot<*>> get() = slots
+
+    fun tryAgain(name: String) = slots.first { it.name == name }.tryAgain()
+
+    private fun <M : Any> slot(name: String, make: () -> M) = Slot(name, ::showBroken, make).also(slots::add)
+
+    private fun showBroken() = view.update { now -> now.copy(broken = slots.filter { it.broken }.map { it.name }) }
+
+    private fun models() = view.value.choices.let { Models(it.chatModel, it.hearModel, it.speakModel, it.voice) }
+
+    /** What backend communication sends goes through the connection manager, and no other way. */
+    private val wire = object : Wire {
+        override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = connection.use { it.send(request, read) }
+    }
+}

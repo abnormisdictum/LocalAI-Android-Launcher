@@ -1,0 +1,83 @@
+package launcher.catalogue
+
+import launcher.contracts.Action
+import launcher.contracts.App
+import launcher.contracts.Person
+import launcher.contracts.Problem
+import launcher.contracts.SettingsPage
+import launcher.contracts.Shortcut
+import launcher.contracts.Tool
+import launcher.contracts.ToolCall
+
+/** What the AI model may ask for: a short fixed list, so that small models choose well. App actions are found first, then run. */
+internal class Tools(private val apps: () -> List<App>, private val shortcuts: () -> List<Shortcut>) {
+
+    /** One tool, and how its values become an action. */
+    private class Offer(val tool: Tool, val action: (Map<String, String>) -> Action)
+
+    private val offers = listOf(
+        Offer(Tool("call", "Call someone. The user is asked first.", mapOf("person" to "A name from the contacts, or a number"))) { Action.Call(person(it)) },
+        Offer(
+            Tool(
+                "send_message", "Send a text message, or fill in a WhatsApp message. The user is asked first.",
+                mapOf("person" to "A name from the contacts, or a number", "message" to "The exact words to send, in the user's language", "language" to "Only when the user wants it sent in another language: that language, in English", "app" to "sms or whatsapp"),
+                setOf("language", "app"),
+            ),
+            ::message,
+        ),
+        Offer(Tool("open_app", "Open an app.", mapOf("app" to "The app's name"))) { Action.OpenApp(app(need(it, "app"))) },
+        Offer(Tool("find_app_actions", "Find what installed apps can do, such as a new note or a playlist. Then use run_app_action.", mapOf("words" to "The app's name or what to do"))) { Action.FindAppActions(need(it, "words")) },
+        Offer(Tool("run_app_action", "Run an action that find_app_actions found.", mapOf("id" to "Its id"))) { Action.OpenShortcut(shortcut(need(it, "id"))) },
+        Offer(Tool("set_timer", "Start a timer.", mapOf("seconds" to "Its length in seconds", "label" to "What it is for"), setOf("label"))) { Action.Timer(number(it, "seconds", 1..86_400), it["label"].orEmpty()) },
+        Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day.", mapOf("time" to "24-hour time such as 07:30", "label" to "What it is for"), setOf("label")), ::alarm),
+        Offer(Tool("navigate", "Show the way to a place in the maps app.", mapOf("place" to "An address or place name; home for the user's home"))) { Action.Navigate(need(it, "place")) },
+        Offer(Tool("play", "Play music.", mapOf("what" to "A song, artist or mood", "app" to "The music app, when the user names one"), setOf("app"))) { values -> Action.Play(need(values, "what"), values["app"]?.ifBlank { null }?.let(::app)) },
+        Offer(Tool("search_web", "Open a web search in the user's browser. You don't see the results.", mapOf("words" to "What to search for"))) { Action.SearchWeb(need(it, "words")) },
+        Offer(Tool("search_knowledge", "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "What to look for"))) { Action.SearchKnowledge(need(it, "words")) },
+        Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "The text", "language" to "The language to translate into, in English"))) { Action.Translate(need(it, "text"), need(it, "language")) },
+        Offer(Tool("read_messages", "Read the latest text messages.", mapOf("person" to "Only those from this person"), setOf("person"))) { Action.ReadTexts(it["person"].orEmpty()) },
+        Offer(Tool("missed_calls", "List the calls the user missed lately.")) { Action.MissedCalls },
+        Offer(Tool("remember", "Remember something about the user for later chats. The user is asked first.", mapOf("note" to "One short sentence"))) { Action.Remember(need(it, "note")) },
+        Offer(
+            Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + SettingsPage.entries.joinToString { it.name.lowercase() }, "value" to "0 to 100 for volume and brightness; on or off for torch"), setOf("value")),
+            ::setting,
+        ),
+    )
+
+    val all: List<Tool> = offers.map(Offer::tool)
+
+    /** The action that [call] asks for; a [Problem] tells the model what is wrong with it. */
+    fun action(call: ToolCall): Action = (offers.find { it.tool.name == call.tool } ?: throw Problem("There is no tool ${call.tool}.")).action(call.values)
+
+    private fun message(values: Map<String, String>): Action {
+        val language = values["language"].orEmpty().trim().takeUnless { it.equals("English", ignoreCase = true) }.orEmpty()
+        return if (values["app"].equals("whatsapp", ignoreCase = true)) Action.WriteWhatsApp(person(values), need(values, "message"), language)
+        else Action.SendText(person(values), need(values, "message"), language)
+    }
+
+    private fun alarm(values: Map<String, String>): Action {
+        val (hour, minute) = timeOfDay(need(values, "time")) ?: throw Problem("time must look like 07:30.")
+        return Action.Alarm(hour, minute, values["label"].orEmpty())
+    }
+
+    private fun setting(values: Map<String, String>): Action = when (val name = need(values, "setting").trim().lowercase()) {
+        "volume" -> Action.Volume(number(values, "value", 0..100))
+        "brightness" -> Action.Brightness(number(values, "value", 0..100))
+        "torch" -> Action.Torch(!need(values, "value").equals("off", ignoreCase = true))
+        else -> Action.OpenSettings(SettingsPage.entries.find { it.name.lowercase() == name } ?: throw Problem("There is no setting $name."))
+    }
+
+    private fun need(values: Map<String, String>, name: String) = values[name]?.trim()?.ifEmpty { null } ?: throw Problem("$name is missing.")
+
+    private fun number(values: Map<String, String>, name: String, range: IntRange) =
+        need(values, name).trimEnd('%').toDoubleOrNull()?.toInt()?.takeIf { it in range } ?: throw Problem("$name must be a number from ${range.first} to ${range.last}.")
+
+    private fun person(values: Map<String, String>) = Person(need(values, "person"))
+
+    private fun app(name: String) = bestNamed(name, apps(), App::label) ?: throw Problem("There is no app called $name on this phone.")
+
+    private fun shortcut(id: String) = shortcuts().find { idOf(it) == id } ?: throw Problem("There is no app action $id. Use find_app_actions first.")
+}
+
+/** What the model calls a shortcut by. */
+internal fun idOf(shortcut: Shortcut) = shortcut.app.id + "/" + shortcut.id

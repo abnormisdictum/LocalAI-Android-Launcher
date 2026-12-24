@@ -1,0 +1,46 @@
+package launcher.security
+
+import launcher.contracts.Action
+import launcher.contracts.App
+import launcher.contracts.Person
+import launcher.contracts.Verdict
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SecurityTest {
+    private val security = Security()
+    private val dad = Person("Dad", "0147")
+
+    private fun check(action: Action, locked: Boolean = false, readPrivate: Boolean = false) = security.check(action, locked, readPrivate)
+
+    @Test fun `opens apps and sets timers without asking`() {
+        listOf(Action.OpenApp(App("a", "A")), Action.Timer(60), Action.Alarm(7, 0), Action.Torch(true), Action.Navigate("home")).forEach { assertEquals(Verdict.Go, check(it)) }
+    }
+
+    @Test fun `always asks before reaching someone or changing memory`() {
+        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Remember("x")).forEach { assertEquals(Verdict.Ask, check(it)) }
+    }
+
+    @Test fun `does nothing on a locked phone`() {
+        assertTrue(check(Action.OpenApp(App("a", "A")), locked = true) is Verdict.No)
+    }
+
+    @Test fun `asks before anything leaves after reading other people's words`() {
+        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), readPrivate = true))
+        assertEquals(Verdict.Go, check(Action.Torch(true), readPrivate = true))
+    }
+
+    @Test fun `hides login codes`() {
+        mapOf(
+            "Your code is 482913." to "Your code is [code hidden].",
+            "G-482913 is your Google verification code" to "[code hidden] is your Google verification code",
+            "Login code: 482 913" to "Login code: [code hidden]",
+            "Use A7K9Q2 as your one-time password" to "Use [code hidden] as your one-time password",
+        ).forEach { (text, hidden) -> assertEquals(hidden, security.hideCodes(text)) }
+    }
+
+    @Test fun `leaves other messages as they are`() {
+        listOf("See you at 1530 on platform 4", "Dinner is £1250 for the group", "Are you close?").forEach { assertEquals(it, security.hideCodes(it)) }
+    }
+}

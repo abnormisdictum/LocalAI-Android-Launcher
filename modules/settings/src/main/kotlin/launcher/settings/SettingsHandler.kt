@@ -1,0 +1,56 @@
+package launcher.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import launcher.contracts.Choices
+import launcher.contracts.DrawerStyle
+import launcher.contracts.Server
+import launcher.contracts.Theme
+
+/** Keeps the person's choices on the phone, with the server's key encrypted by [lock] and read again by [open]. */
+class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
+
+    constructor(context: Context) : this(context.getSharedPreferences("choices", Context.MODE_PRIVATE), Vault()::lock, Vault()::open)
+
+    fun read(): Choices = Choices(
+        server = server(),
+        chatModel = text("chatModel"),
+        hearModel = text("hearModel"),
+        speakModel = text("speakModel"),
+        voice = text("voice"),
+        speakReplies = store.getBoolean("speakReplies", true),
+        tapOnly = store.getBoolean("tapOnly", false),
+        theme = Theme.entries.find { it.name == text("theme") } ?: Theme.FOLLOW_PHONE,
+        pinned = text("pinned").split(' ').filter(String::isNotEmpty),
+        setUp = store.getBoolean("setUp", false),
+        projectId = text("projectId"),
+        drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
+        wishes = text("wishes"),
+    )
+
+    fun write(choices: Choices) = store.edit().run {
+        putString("address", choices.server?.address.orEmpty())
+        putString("key", choices.server?.apiKey.orEmpty().let { if (it.isEmpty()) "" else lock(it) })
+        putBoolean("plainAllowed", choices.server?.plainAllowed == true)
+        putString("chatModel", choices.chatModel)
+        putString("hearModel", choices.hearModel)
+        putString("speakModel", choices.speakModel)
+        putString("voice", choices.voice)
+        putBoolean("speakReplies", choices.speakReplies)
+        putBoolean("tapOnly", choices.tapOnly)
+        putString("theme", choices.theme.name)
+        putString("pinned", choices.pinned.joinToString(" "))
+        putBoolean("setUp", choices.setUp)
+        putString("projectId", choices.projectId)
+        putString("drawer", choices.drawer.name)
+        putString("wishes", choices.wishes)
+        apply()
+    }
+
+    private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, key(), store.getBoolean("plainAllowed", false)) }
+
+    /** A key that can't be read any more, as after a reset of the phone's key storage, has to be entered again. */
+    private fun key(): String = runCatching { text("key").let { if (it.isEmpty()) "" else open(it) } }.getOrDefault("")
+
+    private fun text(name: String) = store.getString(name, null).orEmpty()
+}
