@@ -24,9 +24,11 @@ import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
+import launcher.engine.WakeWord
 import launcher.memory.Memory
 import launcher.models.ModelStore
 import launcher.phonesettings.PhoneSettings
+import launcher.presence.Presence
 import launcher.router.DataRouter
 import launcher.scanner.AppScanner
 import launcher.security.Security
@@ -52,6 +54,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val communication = slot("Conversation") { Communication(view) }
     val sound = slot("Sound") { SoundBox(context) }
     val engine = slot("Listening") { SpeechDetector(context.assets) }
+    val wakeWord = slot("Wake word") { WakeWord(context.assets) }
+    val presence = slot("Staying awake") { Presence(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
     val catalogue = slot("Actions") { Catalogue({ view.value.apps }) { shortcuts } }
     val security = slot("Security") { Security() }

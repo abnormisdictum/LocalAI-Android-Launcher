@@ -46,6 +46,7 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Page
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Wake
 import launcher.backend.Models
 import launcher.backend.ServerMind
 import launcher.router.DataRouter
@@ -213,6 +214,16 @@ class LauncherTest {
         app.orchestrator.on(Event.Go(Page.HOME))
         waitFor("the home screen") { view.page == Page.HOME }
         assertTrue(view.choices.widgets.isEmpty())
+    }
+
+    @Test fun `stays in the background only for a wake word in every app`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        open()
+        assertNull(shadowOf(app as Application).nextStartedService)
+        app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.ALWAYS)))
+        waitFor("the service") { shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("StayingService") == true }
+        app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.NEVER)))
+        waitFor("its end") { shadowOf(app as Application).nextStoppedService?.component?.shortClassName?.endsWith("StayingService") == true && view.choices.wake == Wake.NEVER }
     }
 
     @Test fun `asks which one and then for a yes before it calls`() {

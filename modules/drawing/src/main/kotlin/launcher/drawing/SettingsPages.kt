@@ -29,11 +29,13 @@ import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Model
 import launcher.contracts.Page
+import launcher.contracts.Pause
 import launcher.contracts.Server
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
 import launcher.contracts.Use
 import launcher.contracts.View
+import launcher.contracts.Wake
 
 /** The first start: each step can be skipped, and is in the settings later. */
 @Composable
@@ -54,6 +56,7 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
+    SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
     SettingRow("Without the server", "Models on this phone, for when it is away", { on(Event.Go(Page.OFFLINE)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
@@ -92,11 +95,19 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Talking", { 
     val choices = view.choices
     SwitchRow("Read answers aloud", "When you asked by voice", choices.speakReplies) { on(Event.Choose(choices.copy(speakReplies = it))) }
     SwitchRow("Say yes by tap only", "Then nobody else in the room can agree for you", choices.tapOnly) { on(Event.Choose(choices.copy(tapOnly = it))) }
+    SwitchRow("Keep the conversation going", "Listens again after each spoken answer, until you say nothing", choices.keepListening) { on(Event.Choose(choices.copy(keepListening = it))) }
+    PauseChoice(choices.pause) { on(Event.Choose(choices.copy(pause = it))) }
     if (view.check.problem.isNotEmpty()) Text(view.check.problem, style = Type.body, color = LocalPalette.current.accent)
     ModelChoice("Answers", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
     ModelChoice("Listening", Use.HEAR, view.check.models, choices.hearModel) { on(Event.Choose(choices.copy(hearModel = it))) }
     ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = ""))) }
     VoiceName(choices, on)
+}
+
+@Composable
+private fun PauseChoice(chosen: Pause, onChoose: (Pause) -> Unit) {
+    Text("When you stop talking", Modifier.semantics { heading() }, style = Type.answer, color = LocalPalette.current.ink)
+    PAUSES.forEach { (pause, words) -> ChoiceRow(words.first, words.second, pause == chosen) { onChoose(pause) } }
 }
 
 /** Many voice models have several voices, by name; the server has no list of them. */
@@ -156,10 +167,17 @@ private fun nameOf(theme: Theme) = when (theme) {
     Theme.WALLPAPER -> "Wallpaper colours" to "Android 12 or newer"
 }
 
+private val PAUSES = listOf(
+    Pause.SHORT to ("Answer quickly" to "After a short pause"),
+    Pause.NORMAL to ("Normal" to "After about a second"),
+    Pause.LONG to ("Give me time" to "After about two seconds, for when you think as you talk"),
+)
+
 private val SETUP = listOf(Access.MICROPHONE, Access.CONTACTS)
 
 private val ACCESS = mapOf(
     Access.MICROPHONE to ("Microphone" to "Only while you talk to it"),
+    Access.NOTIFY to ("Show notifications" to "Tell you that it listens for the wake word in every app"),
     Access.HOME_NETWORK to ("Home network" to "To reach a server at home, on Android 17 or newer"),
     Access.CONTACTS to ("Contacts" to "So that “call Dad” works"),
     Access.PHONE to ("Phone" to "Place calls, after your yes"),

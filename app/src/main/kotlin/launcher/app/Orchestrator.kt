@@ -8,18 +8,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Page
 import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
 import launcher.contracts.Use
 import launcher.contracts.View
+import launcher.contracts.Wake
 
 /**
  * The main app: it starts the modules, passes what the person does to the one that handles it, and
@@ -38,6 +44,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
 
+    /** Waiting for the wake word, whenever that may be. */
+    private var waiting: Job? = null
+
     /** The model being downloaded or taken in. There is one at a time too. */
     private var fetching: Job? = null
 
@@ -47,15 +56,22 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
+        run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) } } } }
+        waiting?.cancel()
+        waiting = run { view.map(::awaited).distinctUntilChanged().collectLatest { words -> while (words != null) waitFor(words) } }
     }
 
     /** The launcher came to the front. */
     fun shown() {
-        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome) } }
+        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome, onScreen = true) } }
+        run { stay() }
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
     }
+
+    /** Another app, or nothing, is on the screen now. */
+    fun hidden() = view.update { it.copy(onScreen = false) }
 
     /** The person selected [text] in another app and chose Translate. */
     fun translate(text: String) = ask { turn.answer(text, Action.Translate(text, "English")) }
@@ -80,7 +96,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.AddWidget -> run { if (widgets.add(event.offer)) go(Page.HOME) }
             is Event.RemoveWidget -> run { widgets.remove(event.widget) }
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
-            is Event.Choose -> run { upkeep.choose { now -> event.choices.copy(server = now.server, projectId = now.projectId) } }
+            is Event.Choose -> run { choose(event.choices) }
             is Event.Allow -> run { allow(event.access) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }
@@ -109,10 +125,58 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The microphone button: an answer while a question waits, a new request otherwise. */
     private suspend fun speak() {
         when {
-            view.value.card == null -> ask { upkeep.needModels(); voice.listen()?.let { aloud(it) } }
+            view.value.card == null -> ask { upkeep.needModels(); talk(voice.listen()) }
             view.value.choices.tapOnly -> notice("You chose to say yes by tap only.")
             !view.value.listening && !consent.listen() -> notice("Please say yes or no, or tap.")
         }
+    }
+
+    /** Answers what was [said] and, if the person likes that, listens again until nothing more is said. */
+    private suspend fun talk(said: String?) {
+        var words = said
+        while (words != null) {
+            aloud(words)
+            words = if (view.value.choices.keepListening) voice.listen() else null
+        }
+    }
+
+    /** The wake word to wait for as things are [now]; null for none. While a request is being answered, that needs the microphone. */
+    private fun awaited(now: View): String? {
+        val wanted = when (now.choices.wake) {
+            Wake.NEVER -> false
+            Wake.ON_SCREEN -> now.onScreen
+            Wake.ALWAYS -> now.awake
+        }
+        return now.choices.wakeWords.takeIf { wanted && now.doing.isEmpty() && Access.MICROPHONE in now.granted }
+    }
+
+    /** Waits for the wake word [words] and answers what is said after it. After a fault it rests a moment. */
+    private suspend fun waitFor(words: String) {
+        try {
+            val speech = voice.listenAfter(words, ::comeForward) ?: return
+            ask { upkeep.needModels(); talk(voice.understand(speech)) }.join()
+        } catch (problem: Problem) {
+            notice(problem.message)
+            delay(REST_MS)
+        }
+    }
+
+    private fun comeForward() {
+        go(Page.HOME)
+        if (!view.value.onScreen) phone.show()
+    }
+
+    /** Stays in the background only for the wake word. */
+    private fun stay() = modules.presence.use { if (view.value.choices.wake == Wake.ALWAYS && Access.MICROPHONE in phone.granted) it.stay() else it.leave() }
+
+    private suspend fun choose(choices: Choices) {
+        val before = view.value.choices.wake
+        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId) }
+        if (choices.wake == before) return
+        if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
+        if (choices.wake == Wake.ALWAYS) phone.allow(Access.NOTIFY)
+        view.update { it.copy(granted = phone.granted) }
+        stay()
     }
 
     private suspend fun aloud(words: String) {
@@ -163,5 +227,6 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private companion object {
         const val MOST_PINNED = 4
+        const val REST_MS = 5_000L
     }
 }

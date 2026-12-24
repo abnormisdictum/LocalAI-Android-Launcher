@@ -1,26 +1,46 @@
 plugins { id("com.android.library") }
 
 val model = configurations.create("model")
+val wake = configurations.create("wake")
 val llama = configurations.create("llama")
 
 dependencies {
     implementation("k2-fsa:sherpa-onnx:2.0.4@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     model("k2-fsa:silero_vad:asr-models@onnx")
+    wake("k2-fsa:sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01:kws-models@tar.bz2")
     llama("ggml-org:llama.cpp:b13689@tar.gz")
 }
 
-/** Packs the small model that hears when someone speaks (Silero VAD) into the app. */
-abstract class PackModel : DefaultTask() {
-    @get:InputFiles abstract val model: ConfigurableFileCollection
+/** Packs two small models into the app: one hears when someone speaks (Silero VAD), the other hears the wake word. */
+abstract class PackModels : DefaultTask() {
+    @get:InputFiles abstract val speech: ConfigurableFileCollection
+    @get:InputFiles abstract val wake: ConfigurableFileCollection
     @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:Inject abstract val archives: ArchiveOperations
+    @get:Inject abstract val files: FileSystemOperations
 
-    @TaskAction fun pack() { model.singleFile.copyTo(assets.file("silero_vad.onnx").get().asFile, overwrite = true) }
+    @TaskAction fun pack() {
+        files.sync {
+            into(assets)
+            from(speech) { rename { "silero_vad.onnx" } }
+            from(archives.tarTree(archives.bzip2(wake.singleFile))) {
+                include("*/*.int8.onnx", "*/tokens.txt")
+                eachFile { path = "wake/" + if (name.endsWith(".onnx")) name.substringBefore('-') + ".onnx" else name }
+                includeEmptyDirs = false
+            }
+        }
+        // The engine wants a list of words at the start, before the person's own.
+        assets.file("wake/none.txt").get().asFile.writeText("▁ Z X Q Z X Q\n")
+    }
 }
 
-val packModel = tasks.register<PackModel>("packModel") { model.from(configurations["model"]) }
+val packModels = tasks.register<PackModels>("packModels") {
+    speech.from(configurations["model"])
+    wake.from(configurations["wake"])
+}
 
-androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(packModel, PackModel::assets) } }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(packModels, PackModels::assets) } }
 
 /** The parts of the AI engine's source that the app needs. */
 val llamaSource = layout.buildDirectory.dir("llama.cpp")

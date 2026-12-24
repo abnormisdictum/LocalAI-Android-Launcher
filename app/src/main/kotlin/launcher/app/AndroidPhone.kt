@@ -54,6 +54,8 @@ class AndroidPhone(private val context: Context) : Phone {
         if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !isHome) ask(StartActivityForResult(), roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
     }
 
+    override fun show() = context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     override suspend fun agrees(question: Intent): Boolean = ask(StartActivityForResult(), question)?.resultCode == Activity.RESULT_OK
 
     override suspend fun answers(open: (Activity, Int) -> Unit): Boolean = withContext(Dispatchers.Main) {
@@ -74,6 +76,7 @@ class AndroidPhone(private val context: Context) : Phone {
 
     private fun permissions(access: Access): List<String> = when (access) {
         Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
+        Access.NOTIFY -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
         Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
         Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)

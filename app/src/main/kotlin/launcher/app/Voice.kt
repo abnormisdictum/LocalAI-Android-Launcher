@@ -9,6 +9,7 @@ import launcher.contracts.Access
 import launcher.contracts.Problem
 import launcher.contracts.Sound
 import launcher.contracts.Use
+import launcher.engine.SpeechDetector
 import launcher.sound.SoundBox
 import launcher.sound.loudness
 
@@ -19,13 +20,13 @@ class Voice(private val modules: Modules, private val phone: Phone) {
     /** Hears one thing said, until a pause, and gives it as text; null when nothing was said. */
     suspend fun listen(): String? {
         if (!phone.allow(Access.MICROPHONE)) throw Problem("The launcher can't hear you until you allow the microphone.")
-        val speech = try {
-            show(listening = true)
-            record()
-        } finally {
-            show(listening = false)
-        }
-        return speech?.let { understand(it) }
+        return record()?.let { understand(it) }
+    }
+
+    /** Waits for the wake word [words], calls [heard], and gives what is said next, in the same breath or after a pause. */
+    suspend fun listenAfter(words: String, heard: () -> Unit): FloatArray? = modules.wakeWord.use { ear ->
+        ear.start(words)
+        record { piece -> ear.hears(piece).also { if (it) heard() } }
     }
 
     /** Ends listening now, with what was said so far. */
@@ -39,23 +40,43 @@ class Voice(private val modules: Modules, private val phone: Phone) {
         modules.sound.use { it.play(speech.buffer(1)) }
     }
 
-    private suspend fun record(): FloatArray? = modules.engine.use { detector ->
+    /** Records what is said once [begins] is true of a piece of sound: at once, unless there is something to wait for. */
+    private suspend fun record(begins: (FloatArray) -> Boolean = { true }): FloatArray? = modules.engine.use { detector ->
+        detector.start(modules.settings.use { it.read() }.pause)
         done = false
-        detector.start()
-        var said: FloatArray? = null
-        var pieces = 0
-        modules.sound.use { sound ->
-            sound.microphone().takeWhile { piece ->
-                show(listening = true, loudness(piece))
-                said = detector.add(piece)
-                pieces++
-                said == null && !done && (detector.speaking || pieces < MOST_SILENT_PIECES)
-            }.collect()
+        var before = emptyList<FloatArray>()
+        var take: Take? = null
+        try {
+            modules.sound.use { sound ->
+                sound.microphone().takeWhile { piece ->
+                    val now = take ?: if (begins(piece)) Take(detector).also { new -> take = new; before.forEach(new::add) } else null
+                    before = (before + piece).takeLast(LATE_PIECES)
+                    now?.add(piece) ?: true
+                }.collect()
+            }
+        } finally {
+            show(listening = false)
         }
-        said ?: detector.finish()
+        take?.end()
     }
 
-    private suspend fun understand(speech: FloatArray): String? =
+    /** One recording. */
+    private inner class Take(private val detector: SpeechDetector) {
+        private var said: FloatArray? = null
+        private var pieces = 0
+
+        /** Adds [piece]; false when everything was said. */
+        fun add(piece: FloatArray): Boolean {
+            show(listening = true, loudness(piece))
+            said = detector.add(piece)
+            pieces++
+            return said == null && !done && (detector.speaking || pieces < MOST_SILENT_PIECES)
+        }
+
+        fun end(): FloatArray? = said ?: detector.finish()
+    }
+
+    suspend fun understand(speech: FloatArray): String? =
         modules.router.use { router -> router.ask(Use.HEAR) { it.hear(Sound(speech, SoundBox.RATE)) } }.text.ifBlank { null }
 
     private fun show(listening: Boolean, loudness: Float = 0f) = modules.communication.use { talk -> talk.show { it.copy(listening = listening, loudness = loudness) } }
@@ -63,5 +84,8 @@ class Voice(private val modules: Modules, private val phone: Phone) {
     private companion object {
         /** Eight seconds without a word: the person isn't going to say anything. */
         const val MOST_SILENT_PIECES = 80
+
+        /** The wake word is noticed a little late, when the next words may have begun: that much sound is kept for them. */
+        const val LATE_PIECES = 1
     }
 }
