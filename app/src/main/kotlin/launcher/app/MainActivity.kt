@@ -20,8 +20,8 @@ import launcher.drawing.LauncherScreen
 class MainActivity : ComponentActivity() {
     private val app get() = application as LauncherApp
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         app.phone.screen = this
         setContent {
@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
             BackHandler { app.orchestrator.on(Event.Go(behind(view.page))) }
             LauncherScreen(view, ::icon, ::widget, app.orchestrator::on)
         }
-        if (state == null) handle(intent)
+        if (savedInstanceState == null) handle(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Deprecated("Android's widgets still answer this way only.")
+    @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         app.phone.answered(requestCode, resultCode)
