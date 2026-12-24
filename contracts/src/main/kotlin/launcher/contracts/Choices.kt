@@ -26,4 +26,5 @@ data class Choices(
     val drawer: DrawerStyle = DrawerStyle.LIST,
     /** How the AI should talk and behave, in the person's own words. */
     val wishes: String = "",
+    val widgets: List<PlacedWidget> = emptyList(),
 )

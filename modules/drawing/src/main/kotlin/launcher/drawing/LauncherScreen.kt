@@ -2,6 +2,7 @@ package launcher.drawing
 
 import android.app.Activity
 import android.graphics.drawable.Drawable
+import android.view.View as AndroidView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -19,15 +20,16 @@ import androidx.core.view.WindowCompat
 import launcher.contracts.App
 import launcher.contracts.Event
 import launcher.contracts.Page
+import launcher.contracts.PlacedWidget
 import launcher.contracts.View
 
 /** Draws [view], and nothing it isn't given; what the person does on it goes to [on]. */
 @Composable
-fun LauncherScreen(view: View, icons: (App) -> Drawable?, on: (Event) -> Unit) {
+fun LauncherScreen(view: View, icons: (App) -> Drawable?, widgets: (PlacedWidget) -> AndroidView?, on: (Event) -> Unit) {
     val palette = palette(view.choices.theme, isSystemInDarkTheme(), LocalContext.current)
     StatusBar(dark = isDark(palette))
     MaterialTheme(scheme(palette)) {
-        CompositionLocalProvider(LocalPalette provides palette, LocalAppIcons provides icons) {
+        CompositionLocalProvider(LocalPalette provides palette, LocalAppIcons provides icons, LocalWidgets provides widgets) {
             Box(Modifier.fillMaxSize().background(palette.ground).safeDrawingPadding().imePadding()) { PageOnScreen(view, on) }
             view.menu?.let { MenuSheet(it, on) }
         }
@@ -46,6 +48,8 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.THEME -> ThemePage(view, on)
     Page.DRAWER_STYLE -> DrawerStylePage(view, on)
     Page.WISHES -> WishesPage(view, on)
+    Page.WIDGETS -> WidgetsPage(view, on)
+    Page.ADD_WIDGET -> AddWidgetPage(view, on)
     Page.CONNECTIONS -> ConnectionsPage(view, on)
     Page.OFFLINE -> OfflinePage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)

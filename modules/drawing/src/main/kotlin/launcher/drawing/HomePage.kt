@@ -2,6 +2,7 @@ package launcher.drawing
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,15 +57,22 @@ import launcher.contracts.View
 internal fun HomePage(view: View, on: (Event) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
         Top(talking = view.lines.isNotEmpty(), on)
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart) {
-            if (view.lines.isEmpty() && view.writing.isEmpty()) Text("What do you need?", Modifier.semantics { heading() }, style = Type.title, color = LocalPalette.current.ink)
-            else Talk(view.lines, view.writing)
-        }
+        Middle(view, Modifier.weight(1f).fillMaxWidth(), on)
         Status(view, on)
         view.card?.let { CardOnScreen(it, on) }
         VoiceLine(view.listening, view.loudness)
         AskBar(view, on)
         if (view.card == null) Dock(view, on)
+    }
+}
+
+/** The conversation; until there is one, the widgets and a question. A long press on the empty part is for widgets, as on other home screens. */
+@Composable
+private fun Middle(view: View, modifier: Modifier, on: (Event) -> Unit) {
+    if (view.lines.isNotEmpty() || view.writing.isNotEmpty()) return Box(modifier, Alignment.BottomStart) { Talk(view.lines, view.writing) }
+    Column(modifier.pointerInput(on) { detectTapGestures(onLongPress = { on(Event.Go(Page.WIDGETS)) }) }, Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
+        if (view.choices.widgets.isNotEmpty()) Box(Modifier.weight(1f)) { WidgetsOnScreen(view.choices.widgets) }
+        Text("What do you need?", Modifier.semantics { heading() }, style = if (view.choices.widgets.isEmpty()) Type.title else Type.answer, color = LocalPalette.current.ink)
     }
 }
 
