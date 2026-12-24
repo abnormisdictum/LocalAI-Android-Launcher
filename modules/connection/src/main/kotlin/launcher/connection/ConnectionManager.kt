@@ -107,7 +107,7 @@ class ConnectionManager(private val server: () -> Server?) {
         else -> Problem("Your server isn't answering.", unreachable = true, cause = failure)
     }
 
-    private fun stopped(failure: IOException) = Problem("The download stopped. Start it again, and it goes on from there when it can.", cause = failure)
+    private fun stopped(failure: IOException) = Problem("The download stopped. Start it again, and it goes on from there when it can.", unreachable = true, cause = failure)
 
     private companion object {
         const val FETCH_MS = 60_000

@@ -2,4 +2,6 @@
     <string name="staying_channel">Wake word</string>
     <string name="staying_title">Listening for your wake word</string>
     <string name="staying_text">What it hears before that stays on this phone and isn\'t kept.</string>
+    <string name="downloading_channel">Downloads</string>
+    <string name="downloading_title">Downloading %s</string>
 </resources>

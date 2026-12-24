@@ -1,6 +1,7 @@
 package launcher.presence
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,23 @@ class Presence(private val context: Context) {
     fun stay() { context.startForegroundService(service) }
 
     fun leave() { context.stopService(service) }
+
+    /** Keeps running while [name] is downloaded, and shows how far it is. Android lets this begin only while the launcher is on the screen; otherwise it waits for the next call. */
+    fun download(name: String, percent: Int) {
+        DownloadingService.wanted = true
+        if (DownloadingService.running != null) return context.getSystemService(NotificationManager::class.java).notify(DownloadingService.NUMBER, DownloadingService.notification(context, name, percent))
+        try {
+            context.startForegroundService(Intent(context, DownloadingService::class.java).putExtra(DownloadingService.NAME, name))
+        } catch (_: IllegalStateException) {
+            // The launcher isn't on the screen.
+        }
+    }
+
+    /** Nothing is left to download. A service that is only just starting sees that for itself: Android doesn't allow stopping it before. */
+    fun downloaded() {
+        DownloadingService.wanted = false
+        DownloadingService.running?.stopSelf()
+    }
 
     /** Calls [changed] whenever the phone is unlocked (true) or its screen goes off (false). */
     fun watch(changed: (Boolean) -> Unit) {

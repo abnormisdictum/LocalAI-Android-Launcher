@@ -1,6 +1,7 @@
 package launcher.app
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import launcher.contracts.Offer
 import launcher.contracts.PhoneUse
@@ -23,9 +24,21 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
     suspend fun fetch(offer: Offer) = bring(offer) { onBytes ->
         if (phone.metered && !modules.settings.use { it.read() }.anyNetwork) throw Problem("There is no Wi-Fi now. You can allow downloads over mobile data on this page.")
         val part = modules.store.use { it.partOf(offer.link) }
-        val print = modules.connection.use { it.fetch(offer.link, part, offer.print, onBytes) }
+        val print = patiently(offer) { modules.connection.use { it.fetch(offer.link, part, offer.print, onBytes) } }
         modules.store.use { it.keep(part, offer.name, print) }
     }
+
+    /** Has [work] go on after a lost connection, a few times. Without a fingerprint it would start from the beginning, so that is left to the person. */
+    private suspend fun patiently(offer: Offer, work: suspend () -> String): String {
+        repeat(if (offer.print.isEmpty()) 0 else MOST_LOSSES) {
+            try { return work() } catch (lost: Problem) { if (!lost.unreachable) throw lost }
+            delay(REST_MS)
+        }
+        return work()
+    }
+
+    /** What the person asked for before the launcher was stopped. */
+    fun unfinished(): List<Offer> = modules.downloads.use { it.unfinished() }
 
     fun stop(offer: Offer) = modules.downloads.use { it.stop(offer) }
 
@@ -54,4 +67,9 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
     }
 
     private fun show(change: (Offline) -> Offline) = modules.communication.use { talk -> talk.show { it.copy(offline = change(it.offline)) } }
+
+    private companion object {
+        const val MOST_LOSSES = 5
+        const val REST_MS = 10_000L
+    }
 }
