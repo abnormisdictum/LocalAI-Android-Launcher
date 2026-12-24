@@ -143,6 +143,14 @@ class LauncherTest {
         }
     }
 
+    @Test fun `the voice line grows with the voice`() {
+        open()
+        listOf("quiet" to 0.003f, "voice" to 0.05f).forEach { (name, loudness) ->
+            app.view.value = view.copy(listening = true, loudness = loudness)
+            picture("listening-$name")
+        }
+    }
+
     @Test fun `asks which one and then for a yes before it calls`() {
         open()
         type("Call Sam")

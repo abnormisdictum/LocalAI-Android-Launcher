@@ -29,6 +29,13 @@ class DrawingTest {
         assertEquals(mapOf("#" to listOf("7 Minutes"), "\u00c9" to listOf("\u00c9tude"), "M" to listOf("maps", "Music")), byLetter(apps).mapValues { (_, some) -> some.map(App::label) })
     }
 
+    @Test fun `the voice line shows an ordinary voice clearly, and a quiet room hardly`() {
+        assertEquals(0f, level(0f), 0f)
+        assertTrue(level(0.004f) < 0.1f)
+        assertTrue(level(0.04f) > 0.6f)
+        assertEquals(1f, level(0.5f), 0f)
+    }
+
     @Test fun `adds an example wish once`() {
         assertEquals("Be brief.\nBe kind.", added("Be brief.", "Be kind."))
         assertEquals("Be brief.", added("Be brief.", "Be brief."))
