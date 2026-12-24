@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, CONNECTIONS, OFFLINE, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -24,6 +24,7 @@ data class View(
     val card: Card? = null,
     val apps: List<App> = emptyList(),
     val menu: AppMenu? = null,
+    val widgetOffers: List<WidgetOffer> = emptyList(),
     val choices: Choices = Choices(),
     val check: ServerCheck = ServerCheck(),
     val visits: List<Visit> = emptyList(),
@@ -54,6 +55,8 @@ sealed interface Event {
     data class OpenShortcut(val shortcut: Shortcut) : Event
     data class Pin(val app: App, val on: Boolean) : Event
     data class AboutApp(val app: App) : Event
+    data class AddWidget(val offer: WidgetOffer) : Event
+    data class RemoveWidget(val widget: PlacedWidget) : Event
     data class Connect(val server: Server) : Event
     data class Choose(val choices: Choices) : Event
     data class Allow(val access: Access) : Event

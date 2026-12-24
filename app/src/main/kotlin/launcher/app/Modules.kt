@@ -34,6 +34,7 @@ import launcher.settings.SettingsHandler
 import launcher.sound.SoundBox
 import launcher.texts.Texts
 import launcher.translator.Translator
+import launcher.widgets.Widgets
 
 /** Every module, each in its own [Slot]. This is the only place that knows how they are made and what each is handed. */
 class Modules(context: Context, private val view: MutableStateFlow<View>) {
@@ -60,6 +61,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val calls = slot("Calls") { Calls(context) }
     val texts = slot("Texts") { Texts(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
+    val widgets = slot("Widgets") { Widgets(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
 

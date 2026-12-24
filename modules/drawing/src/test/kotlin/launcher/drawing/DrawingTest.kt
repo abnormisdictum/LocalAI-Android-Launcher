@@ -3,6 +3,7 @@ package launcher.drawing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import launcher.contracts.App
+import launcher.contracts.PlacedWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,11 @@ class DrawingTest {
         assertTrue(level(0.004f) < 0.1f)
         assertTrue(level(0.04f) > 0.6f)
         assertEquals(1f, level(0.5f), 0f)
+    }
+
+    @Test fun `moves a widget up`() {
+        val widgets = listOf("a", "b", "c").mapIndexed { id, name -> PlacedWidget(id, name, 100) }
+        assertEquals("acb", widgets.movedUp(2).joinToString("") { it.name })
     }
 
     @Test fun `adds an example wish once`() {

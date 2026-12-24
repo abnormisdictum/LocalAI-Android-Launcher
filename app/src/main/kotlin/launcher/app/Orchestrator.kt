@@ -31,6 +31,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val upkeep = Upkeep(modules)
     private val keeper = ModelKeeper(modules, phone)
     private val voice = Voice(modules, phone)
+    private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, Doer(modules, phone, consent, upkeep), upkeep)
 
@@ -76,6 +77,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.OpenShortcut -> run { closeMenu(); modules.links.use { it.open(event.shortcut) } }
             is Event.Pin -> run { closeMenu(); pin(event.app, event.on) }
             is Event.AboutApp -> run { closeMenu(); modules.links.use { it.about(event.app) } }
+            is Event.AddWidget -> run { if (widgets.add(event.offer)) go(Page.HOME) }
+            is Event.RemoveWidget -> run { widgets.remove(event.widget) }
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
             is Event.Choose -> run { upkeep.choose { now -> event.choices.copy(server = now.server, projectId = now.projectId) } }
             is Event.Allow -> run { allow(event.access) }
@@ -94,6 +97,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to == Page.OFFLINE) run { keeper.look() }
+        if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }
     }
 

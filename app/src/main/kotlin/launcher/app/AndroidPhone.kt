@@ -1,6 +1,7 @@
 package launcher.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.role.RoleManager
 import android.content.Context
@@ -17,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -26,6 +28,7 @@ import launcher.contracts.Problem
 /** The phone as the open [screen] sees it. */
 class AndroidPhone(private val context: Context) : Phone {
     @Volatile var screen: MainActivity? = null
+    private var answer: CompletableDeferred<Boolean>? = null
 
     /** What this edition asks Android for: some are built with less. */
     override val offered: Set<Access> by lazy {
@@ -50,6 +53,16 @@ class AndroidPhone(private val context: Context) : Phone {
     override suspend fun becomeHome() {
         if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !isHome) ask(StartActivityForResult(), roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
     }
+
+    override suspend fun agrees(question: Intent): Boolean = ask(StartActivityForResult(), question)?.resultCode == Activity.RESULT_OK
+
+    override suspend fun answers(open: (Activity, Int) -> Unit): Boolean = withContext(Dispatchers.Main) {
+        val on = screen ?: return@withContext false
+        CompletableDeferred<Boolean>().also { answer = it; open(on, ANSWER) }.await()
+    }
+
+    /** What came of another app's page, as the screen was told. */
+    fun answered(code: Int, result: Int) { if (code == ANSWER) answer?.complete(result == Activity.RESULT_OK) }
 
     override val metered: Boolean get() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
@@ -80,5 +93,9 @@ class AndroidPhone(private val context: Context) : Phone {
             waiting.invokeOnCancellation { question.unregister() }
             question.launch(input)
         }
+    }
+
+    private companion object {
+        const val ANSWER = 1
     }
 }
