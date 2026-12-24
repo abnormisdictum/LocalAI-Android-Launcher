@@ -80,7 +80,16 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 
 After changing a library's version, run the same tasks once with `--write-verification-metadata sha256` and review the difference.
 
-A tag such as `v0.1.0` publishes a signed APK. It needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+### On GitHub
+
+Every pull request and every change to `main` is tested and linted, and both editions are built. The APKs are at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. A tag such as `v0.1.0` also publishes them as a release: `LocalAI-Launcher-0.1.0.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-reads-texts.apk`.
+
+Releases need a signing key, in the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them, test builds still work, but each has a key of its own and can't update the one before. Make a key once, and keep a copy: without it, no later version can update the app.
+
+```
+keytool -genkeypair -keystore launcher.jks -alias launcher -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 launcher.jks   # the value of KEYSTORE_BASE64
+```
 
 ## Licence
 

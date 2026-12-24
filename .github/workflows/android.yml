@@ -1,10 +1,14 @@
-# Tests and lints every pull request, once: main only takes changes that passed here.
-# A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) builds a signed
-# release APK from that already-checked code and attaches it to that tag's GitHub Release.
+# Every pull request and every change to main: test, lint, and build both editions of the APK.
+# A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) does the same,
+# and then attaches the signed APKs to that tag's GitHub Release.
+#
+#   check ─────────────┐
+#   build ──── sign ───┴── publish (version tags only)
 name: Android
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -12,72 +16,146 @@ on:
 permissions:
   contents: read
 
-# New checkouts start on "main", which keeps git's default-branch hint out of the logs.
+# A newer push to a pull request stops the older run. Runs on main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
+  # New checkouts start on "main", which keeps git's default-branch hint out of the logs.
   GIT_CONFIG_COUNT: 1
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
+  # What a job keeps for the next run: Gradle, libraries, build results, Robolectric's Android, compiled C++.
+  CACHED: |
+    ~/.gradle/caches
+    ~/.gradle/wrapper
+    ~/.m2/repository
+    ~/.cache/ccache
 
 jobs:
   check:
-    if: "!startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
+      - uses: ./.github/actions/prepare
       - name: Test and lint
         run: ./gradlew --no-daemon checkRules test lintRelease
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-p3p82g' # only to measure
+        with:
+          path: ${{ env.CACHED }}
+          key: ${{ github.job }}-${{ github.sha }}
 
-  release:
-    # Only for version tags in this repository; secrets never reach pull requests from forks.
-    if: startsWith(github.ref, 'refs/tags/v')
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # to publish the GitHub Release
+    timeout-minutes: 45
+    env:
+      # The AI engine's C++ goes through ccache, which only compiles what changed.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/prepare
+      - name: Install ccache
+        run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ccache
+      - name: Name the version
+        # v1.2.0 -> 1.2.0; anything else is a test build, named by its run.
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) echo "VERSION=${GITHUB_REF_NAME#v}" ;;
+            *) echo "VERSION=test-$GITHUB_RUN_NUMBER" ;;
+          esac >> "$GITHUB_ENV"
+      - name: Build both editions
+        # The run number is the version code, so a newer build always installs over an older one.
+        run: |
+          build() {
+            ./gradlew --no-daemon :app:assembleRelease -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" "${@:2}"
+            mv app/build/outputs/apk/release/app-release.apk "$1"
+          }
+          build "LocalAI-Launcher-$VERSION.apk" -PwithoutReadingTexts
+          build "LocalAI-Launcher-$VERSION-reads-texts.apk"
+          ccache --show-stats
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - name: Restore signing key
+          name: unsigned
+          path: LocalAI-Launcher-*.apk
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-p3p82g' # only to measure
+        with:
+          path: ${{ env.CACHED }}
+          key: ${{ github.job }}-${{ github.sha }}
+
+  # The only job that sees the signing key. It runs none of the project's code and no Gradle plugin.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+      - name: Sign
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64" -a -n "$KEYSTORE_PASSWORD" -a -n "$KEY_ALIAS" -a -n "$KEY_PASSWORD" \
-            || { echo "::error::Signing secrets are missing. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD in the repository's Actions secrets."; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
-      - name: Build signed APK
-        # The tag (v1.2.0 -> 1.2.0) names the version; the run number keeps version codes rising so updates install.
-        run: ./gradlew --no-daemon assembleRelease -PversionName="${GITHUB_REF_NAME#v}" -PversionCode="$GITHUB_RUN_NUMBER"
-      - name: Verify signature
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            for apk in *.apk; do
+              "$apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+                --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD "$apk"
+            done
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::A release needs the repository secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+            exit 1
+          else
+            echo "::warning::No signing secrets, so this build has a throwaway test key: uninstall the launcher before installing it."
+          fi
+          for apk in *.apk; do "$apksigner" verify --print-certs "$apk"; done
+      - name: Find the APKs
+        id: apk
         run: |
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | head -n 3
-      - name: Rename APK
-        run: mv app/build/outputs/apk/release/app-release.apk "LocalAI-Launcher-${GITHUB_REF_NAME}.apk"
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks" keystore.properties
+          echo "full=$(ls *-reads-texts.apk)" >> "$GITHUB_OUTPUT"
+          echo "standard=$(ls *.apk | grep -v reads-texts)" >> "$GITHUB_OUTPUT"
+      # Not zipped, so that a phone can download and open them directly.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: LocalAI-Launcher-${{ github.ref_name }}
-          path: LocalAI-Launcher-*.apk
+          path: ${{ steps.apk.outputs.standard }}
+          archive: false
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.apk.outputs.full }}
+          archive: false
+          retention-days: 14
+
+  publish:
+    needs: [check, sign]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to publish the GitHub Release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: LocalAI-Launcher-*
+          merge-multiple: true
       - name: Publish GitHub Release
-        # A release made on GitHub first (which also makes the tag) gets the APK added;
+        # A release made on GitHub first (which also makes the tag) gets the APKs added;
         # a tag pushed on its own gets a new release.
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" LocalAI-Launcher-*.apk --clobber
