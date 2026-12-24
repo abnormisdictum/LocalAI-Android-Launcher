@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, CONNECTIONS, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, CONNECTIONS, OFFLINE, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -31,6 +31,7 @@ data class View(
     val offered: Set<Access> = Access.entries.toSet(),
     val isHome: Boolean = false,
     val broken: List<String> = emptyList(),
+    val offline: Offline = Offline(),
 )
 
 /** What a long press on an app's icon shows. */
@@ -58,5 +59,9 @@ sealed interface Event {
     data class Allow(val access: Access) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event
+    data class Fetch(val offer: Offer) : Event
+    data object StopFetch : Event
+    data object PickModel : Event
+    data class Drop(val use: Use) : Event
     data class TryAgain(val module: String) : Event
 }

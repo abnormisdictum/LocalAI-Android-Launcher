@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Isolated: it has none of the app's permissions, and can't reach the network or the app's files. -->
+        <service android:name="launcher.engine.ThinkerService" android:exported="false" android:isolatedProcess="true" android:process=":thinker" />
+        <service android:name="launcher.engine.SpeechService" android:exported="false" android:process=":speech" />
+    </application>
+</manifest>

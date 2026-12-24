@@ -14,13 +14,18 @@ import launcher.chats.Chats
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
+import launcher.contracts.Mind
+import launcher.contracts.PhoneUse
 import launcher.contracts.Shortcut
+import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
+import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.memory.Memory
+import launcher.models.ModelStore
 import launcher.phonesettings.PhoneSettings
 import launcher.router.DataRouter
 import launcher.scanner.AppScanner
@@ -40,7 +45,9 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
-    val router = slot("Data router") { DataRouter(ServerMind(wire, ::models)) { null } }
+    val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse } }
+    val phoneMind = slot("AI on the phone") { PhoneMind(context, ::modelFile) }
+    val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
     val communication = slot("Conversation") { Communication(view) }
     val sound = slot("Sound") { SoundBox(context) }
     val engine = slot("Listening") { SpeechDetector(context.assets) }
@@ -63,6 +70,14 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     private fun <M : Any> slot(name: String, make: () -> M) = Slot(name, ::showBroken, make).also(slots::add)
 
     private fun showBroken() = view.update { now -> now.copy(broken = slots.filter { it.broken }.map { it.name }) }
+
+    private fun modelFile(use: Use): File? = store.use { it.file(use) }
+
+    /** The phone's own engines, for a [use] that they have a model for. */
+    private fun phoneMind(use: Use): Mind? = if (modelFile(use) == null) null else phoneMind.use { it }
+
+    /** Whether the phone may answer for [use] when the server can't. */
+    fun phoneCan(use: Use) = view.value.choices.phoneUse != PhoneUse.NEVER && modelFile(use) != null
 
     private fun models() = view.value.choices.let { Models(it.chatModel, it.hearModel, it.speakModel, it.voice) }
 

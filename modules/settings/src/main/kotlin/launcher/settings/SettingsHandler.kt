@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Choices
 import launcher.contracts.DrawerStyle
+import launcher.contracts.PhoneUse
 import launcher.contracts.Server
 import launcher.contracts.Theme
 
@@ -24,6 +25,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         pinned = text("pinned").split(' ').filter(String::isNotEmpty),
         setUp = store.getBoolean("setUp", false),
         projectId = text("projectId"),
+        phoneUse = PhoneUse.entries.find { it.name == text("phoneUse") } ?: PhoneUse.NEVER,
+        anyNetwork = store.getBoolean("anyNetwork", false),
         drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
         wishes = text("wishes"),
     )
@@ -42,6 +45,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("pinned", choices.pinned.joinToString(" "))
         putBoolean("setUp", choices.setUp)
         putString("projectId", choices.projectId)
+        putString("phoneUse", choices.phoneUse.name)
+        putBoolean("anyNetwork", choices.anyNetwork)
         putString("drawer", choices.drawer.name)
         putString("wishes", choices.wishes)
         apply()

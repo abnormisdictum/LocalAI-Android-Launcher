@@ -1,6 +1,7 @@
 package launcher.connection
 
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
 import launcher.contracts.Problem
@@ -21,8 +22,9 @@ class ConnectionTest {
             asked += "${call.requestMethod} ${call.requestURI} ${call.requestHeaders.getFirst("Authorization")} ${call.requestBody.readBytes().decodeToString()}"
             if (call.requestURI.path == "/away") call.responseHeaders.add("Location", "http://localhost:${address.port}/stolen")
             val code = when (call.requestURI.path) { "/away" -> 302; "/no" -> 401; else -> 200 }
-            call.sendResponseHeaders(code, 2)
-            call.responseBody.use { it.write("ok".toByteArray()) }
+            val rest = call.requestURI.path == "/rest" && call.requestHeaders.getFirst("Range") == "bytes=1-"
+            call.sendResponseHeaders(if (rest) 206 else code, if (rest) 1 else 2)
+            call.responseBody.use { it.write((if (rest) "k" else "ok").toByteArray()) }
         }
         start()
     }
@@ -86,5 +88,42 @@ class ConnectionTest {
         val manager = ConnectionManager { server }
         manager.send(WebRequest("GET", "/")) { }
         assertEquals(listOf("127.0.0.1"), manager.visits().map { it.host })
+    }
+
+    private fun fetch(path: String, to: File, print: String = "") = runBlocking { ConnectionManager { server }.fetch(server.address + path, to, print) { _, _ -> } }
+
+    @Test fun `downloads a file from the server with its key`() {
+        val to = File.createTempFile("part", "")
+        fetch("/model", to)
+        assertEquals("ok", to.readText())
+        assertTrue(asked.single().startsWith("GET /model Bearer secret"))
+    }
+
+    @Test fun `goes on with a download only when its fingerprint is known`() {
+        val to = File.createTempFile("part", "").apply { writeText("o") }
+        fetch("/rest", to, "f".repeat(64))
+        assertEquals("ok", to.readText())
+        to.writeText("wrong")
+        fetch("/rest", to)
+        assertEquals("ok", to.readText())
+    }
+
+    @Test fun `a download from the server isn't followed elsewhere`() {
+        assertThrows(Problem::class.java) { fetch("/away", File.createTempFile("part", "")) }
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun `other links must be encrypted and stay with their host or its known stores`() {
+        listOf("http://huggingface.co/m.gguf", "file:///data/x", "https://user@huggingface.co/m").forEach { assertThrows(it, Problem::class.java) { fileAddress(it) } }
+        val hub = fileAddress("https://huggingface.co/a/b/resolve/main/m.gguf")
+        assertEquals("cas-bridge.xethub.hf.co", nextAddress(hub, "https://cas-bridge.xethub.hf.co/x").host)
+        assertEquals("huggingface.co", nextAddress(hub, "/other").host)
+        listOf("https://evil.example/m", "https://evilhf.co/m", "http://cdn-lfs.hf.co/m").forEach { assertThrows(it, Problem::class.java) { nextAddress(hub, it) } }
+    }
+
+    @Test fun `an address that only starts like the server's isn't the server`() {
+        assertTrue(isOn(server, server.address + "/x"))
+        assertFalse(isOn(server, server.address + "0/x"))
+        assertFalse(isOn(server, server.address + "@evil.example/x"))
     }
 }

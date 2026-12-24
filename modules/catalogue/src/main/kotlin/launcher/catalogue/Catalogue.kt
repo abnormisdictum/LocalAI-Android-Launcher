@@ -12,8 +12,8 @@ class Catalogue(private val apps: () -> List<App>, private val shortcuts: () -> 
     private val commands = Commands(apps)
     private val offers = Tools(apps, shortcuts)
 
-    /** What the AI model may ask for. */
-    val tools: List<Tool> get() = offers.all
+    /** What the AI model may ask for: less when it is a [small] one. */
+    fun tools(small: Boolean): List<Tool> = if (small) offers.few else offers.all
 
     /** The action a simple command asks for, or null when it takes an AI to understand it. */
     fun command(said: String): Action? = commands.read(said)

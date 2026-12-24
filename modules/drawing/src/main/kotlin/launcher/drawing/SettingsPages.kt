@@ -54,6 +54,7 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
+    SettingRow("Without the server", "Models on this phone, for when it is away", { on(Event.Go(Page.OFFLINE)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
@@ -140,7 +141,7 @@ internal fun HomeAppPage(view: View, on: (Event) -> Unit) = PageOf("Home app and
 }
 
 @Composable
-private fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) = SettingRow(title, detail, { onChange(!on) }) { Switch(on, onChange) }
+internal fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) = SettingRow(title, detail, { onChange(!on) }) { Switch(on, onChange) }
 
 @Composable
 internal fun ChoiceRow(title: String, detail: String, chosen: Boolean, onChoose: () -> Unit) = SettingRow(title, detail, onChoose) { RadioButton(chosen, onChoose) }

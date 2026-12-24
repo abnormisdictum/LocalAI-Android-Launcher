@@ -1,6 +1,10 @@
 package launcher.app
 
+import java.io.InputStream
 import launcher.contracts.Access
+
+/** A file that the person picked. */
+class Picked(val name: String, val open: () -> InputStream)
 
 /** What the orchestrator needs from Android that only an open screen can give. */
 interface Phone {
@@ -13,4 +17,10 @@ interface Phone {
     suspend fun allow(access: Access): Boolean
 
     suspend fun becomeHome()
+
+    /** Whether data costs money now, as mobile data may. */
+    val metered: Boolean
+
+    /** Lets the person pick a file; null when they don't. */
+    suspend fun pickFile(): Picked?
 }

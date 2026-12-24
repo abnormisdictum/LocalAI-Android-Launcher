@@ -19,6 +19,9 @@ data class Heard(val text: String, val language: String = "")
 
 /** Something that thinks, listens and speaks: the server, or the engines on the phone. Both answer the same requests. */
 interface Mind {
+    /** Whether this is the phone itself: its models are small, so they get fewer tools and shorter instructions. */
+    val onPhone: Boolean get() = false
+
     /** The model's reply to [messages]; [onWords] hears its text so far while it is written. */
     suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit = {}): Message
 
@@ -27,7 +30,7 @@ interface Mind {
     suspend fun speak(text: String): Sound
 }
 
-/** What a model on the server can be used for. */
+/** What a model can be used for. */
 enum class Use { CHAT, HEAR, SPEAK }
 
 data class Model(val id: String, val uses: Set<Use>)

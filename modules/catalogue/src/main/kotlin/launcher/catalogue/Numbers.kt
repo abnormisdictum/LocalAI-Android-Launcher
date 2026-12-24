@@ -42,9 +42,20 @@ private fun partSeconds(part: MatchResult): Double {
 
 private val CLOCK = Regex("""\b(\d{1,2})(?:[:.](\d{2})| (\d{2}))?\s*(a\.?m\b|p\.?m\b|o'?clock)?""")
 
+private val PAST = Regex("""(?:a )?(quarter|half|\d{1,2})(?: minutes)? (past|to) (\d{1,2})""")
+
+private fun before(hour: Int) = when (hour) { 0 -> 23; 1 -> 12; else -> hour - 1 }
+
+/** [text] with "half past 6" as "6:30" and "a quarter to 7" as "6:45". */
+private fun plainClock(text: String) = PAST.replace(text) { found ->
+    val (part, side, hour) = found.destructured
+    val minutes = when (part) { "quarter" -> 15; "half" -> 30; else -> part.toInt() }
+    if (side == "past") "%s:%02d".format(hour, minutes) else "%d:%02d".format(before(hour.toInt()), 60 - minutes)
+}
+
 /** The time of day in [text] as hour and minute ("7:30", "6 pm"), or null when there is none. */
 internal fun timeOfDay(text: String): Pair<Int, Int>? {
-    val (hour, minute, spoken, half) = CLOCK.find(withDigits(text))?.destructured ?: return null
+    val (hour, minute, spoken, half) = CLOCK.find(plainClock(withDigits(text)))?.destructured ?: return null
     val said = hour.toInt()
     val at = when { half.startsWith("p") && said < 12 -> said + 12; half.startsWith("a") && said == 12 -> 0; else -> said }
     return (at to (minute.ifEmpty { spoken }.toIntOrNull() ?: 0)).takeIf { it.first in 0..23 && it.second in 0..59 }

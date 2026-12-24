@@ -8,6 +8,7 @@ import launcher.communication.sentences
 import launcher.contracts.Access
 import launcher.contracts.Problem
 import launcher.contracts.Sound
+import launcher.contracts.Use
 import launcher.sound.SoundBox
 import launcher.sound.loudness
 
@@ -34,7 +35,7 @@ class Voice(private val modules: Modules, private val phone: Phone) {
 
     /** Reads [text] aloud, sentence by sentence: the next is made while one is heard. */
     suspend fun say(text: String) {
-        val speech = flow { sentences(text).forEach { sentence -> emit(modules.router.use { router -> router.ask { it.speak(sentence) } }) } }
+        val speech = flow { sentences(text).forEach { sentence -> emit(modules.router.use { router -> router.ask(Use.SPEAK) { it.speak(sentence) } }) } }
         modules.sound.use { it.play(speech.buffer(1)) }
     }
 
@@ -55,7 +56,7 @@ class Voice(private val modules: Modules, private val phone: Phone) {
     }
 
     private suspend fun understand(speech: FloatArray): String? =
-        modules.router.use { router -> router.ask { it.hear(Sound(speech, SoundBox.RATE)) } }.text.ifBlank { null }
+        modules.router.use { router -> router.ask(Use.HEAR) { it.hear(Sound(speech, SoundBox.RATE)) } }.text.ifBlank { null }
 
     private fun show(listening: Boolean, loudness: Float = 0f) = modules.communication.use { talk -> talk.show { it.copy(listening = listening, loudness = loudness) } }
 

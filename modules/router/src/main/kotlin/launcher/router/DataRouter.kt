@@ -1,18 +1,34 @@
 package launcher.router
 
+import java.util.concurrent.ConcurrentHashMap
 import launcher.contracts.Mind
+import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
+import launcher.contracts.Use
 
 /**
- * Chooses who answers each request: the server, or the engines on the phone when the server can't be
- * reached. [phone] gives null while no models are on the phone.
+ * Chooses who answers each request: the server, or the engines on the phone, as the person set with
+ * [choice]. [phone] gives null while there is no model for that use on the phone.
  */
-class DataRouter(private val server: Mind, private val phone: () -> Mind?) {
+class DataRouter(private val server: Mind, private val phone: (Use) -> Mind?, private val choice: () -> PhoneUse) {
+    private val awayAt = ConcurrentHashMap<Use, Long>()
 
-    suspend fun <T> ask(request: suspend (Mind) -> T): T = try {
-        request(server)
-    } catch (away: Problem) {
-        if (!away.unreachable) throw away
-        request(phone() ?: throw away)
+    suspend fun <T> ask(use: Use, request: suspend (Mind) -> T): T {
+        val helper = if (choice() == PhoneUse.NEVER) null else phone(use)
+        if (helper != null && (choice() == PhoneUse.ALWAYS || wasAway(use))) return request(helper)
+        return try {
+            request(server)
+        } catch (away: Problem) {
+            if (!away.unreachable || helper == null) throw away
+            awayAt[use] = System.nanoTime()
+            request(helper)
+        }
+    }
+
+    /** Whether the server was away just now: trying it again every time would make the person wait every time. */
+    private fun wasAway(use: Use) = awayAt[use].let { it != null && System.nanoTime() - it < PAUSE_NS }
+
+    private companion object {
+        const val PAUSE_NS = 60_000_000_000
     }
 }

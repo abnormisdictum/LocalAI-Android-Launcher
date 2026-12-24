@@ -47,6 +47,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.DRAWER_STYLE -> DrawerStylePage(view, on)
     Page.WISHES -> WishesPage(view, on)
     Page.CONNECTIONS -> ConnectionsPage(view, on)
+    Page.OFFLINE -> OfflinePage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)
 }
 

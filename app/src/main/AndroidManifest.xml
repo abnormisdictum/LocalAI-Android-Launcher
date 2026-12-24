@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To keep large downloads off mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17 asks for this before an app may reach a server at home. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
