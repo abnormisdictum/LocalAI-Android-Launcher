@@ -8,17 +8,18 @@ import launcher.contracts.Verdict
  * action safer than it is.
  */
 class Security {
-    /** [locked] is whether the phone is locked; [readPrivate] whether this request has read texts or calls, which may hold a stranger's words. */
+    /** [locked] is whether the phone is locked; [readPrivate] whether this request has read texts, calls or the calendar, which may hold a stranger's words. */
     fun check(action: Action, locked: Boolean, readPrivate: Boolean): Verdict = when {
         locked -> Verdict.No("Unlock your phone first.")
-        reachesSomeone(action) || changesMemory(action) -> Verdict.Ask
+        reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
         readPrivate && leavesTheLauncher(action) -> Verdict.Ask
         else -> Verdict.Go
     }
 
     private fun reachesSomeone(action: Action) = action is Action.Call || action is Action.SendText || action is Action.WriteWhatsApp
 
-    private fun changesMemory(action: Action) = action is Action.Remember
+    /** What stays: in the server's memory, or in a calendar that others may see. */
+    private fun keepsSomething(action: Action) = action is Action.Remember || action is Action.AddAppointment
 
     /** What could carry private words to another app, or do something in it. */
     private fun leavesTheLauncher(action: Action) = when (action) {
@@ -27,7 +28,7 @@ class Security {
     }
 
     /** Whether what [action] gives back holds words of other people. */
-    fun readsPrivate(action: Action) = action is Action.ReadTexts || action is Action.MissedCalls
+    fun readsPrivate(action: Action) = action is Action.ReadTexts || action is Action.MissedCalls || action is Action.ReadCalendar
 
     /** [text] with login codes hidden, when it looks like a message that brings one. */
     fun hideCodes(text: String): String = if (CODE_WORDS.containsMatchIn(text)) text.replace(CODE, "[code hidden]") else text

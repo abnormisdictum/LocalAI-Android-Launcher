@@ -9,7 +9,8 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap.
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
-- **Asks first.** It always asks before it calls, sends or remembers anything. Say yes or no, or tap.
+- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added.
+- **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
 - **Widgets.** Put widgets of your other apps on the home screen: in Settings, or with a long press on an empty part.
@@ -32,7 +33,7 @@ Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: 
 
 ### Not there yet
 
-Notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation.
+Notifications, changing or deleting appointments, changing contacts, answering calls, pressing Send in other apps, two-person translation.
 
 ## Security
 
@@ -69,7 +70,7 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |
 | `presence` | Stays running for the wake word, and knows whether the phone is in use |
-| `contacts`, `calls`, `texts`, `phonesettings` | One part of the phone each |
+| `contacts`, `calls`, `texts`, `calendar`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
 
 ```

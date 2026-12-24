@@ -1,5 +1,6 @@
 package launcher.catalogue
 
+import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.App
 import launcher.contracts.Link
@@ -8,9 +9,9 @@ import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
 /** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. */
-class Catalogue(private val apps: () -> List<App>, private val shortcuts: () -> List<Shortcut>) {
-    private val commands = Commands(apps)
-    private val offers = Tools(apps, shortcuts)
+class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val shortcuts: () -> List<Shortcut>) {
+    private val commands = Commands(apps, today)
+    private val offers = Tools(apps, shortcuts, today)
 
     /** What the AI model may ask for: less when it is a [small] one. */
     fun tools(small: Boolean): List<Tool> = if (small) offers.few else offers.all

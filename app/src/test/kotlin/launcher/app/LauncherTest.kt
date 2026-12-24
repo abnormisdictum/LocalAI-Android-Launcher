@@ -226,6 +226,25 @@ class LauncherTest {
         waitFor("its end") { shadowOf(app as Application).nextStoppedService?.component?.shortClassName?.endsWith("StayingService") == true && view.choices.wake == Wake.NEVER }
     }
 
+    @Test fun `adds to the calendar after a yes, and tells what is on`() {
+        val calendar = keepCalendar()
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        open()
+        listOf("3:30 pm" to "Dentist", "" to "Birthday").forEach { (time, title) ->
+            fake.wants("add_to_calendar", "title" to title, "day" to "tomorrow", "time" to time)
+            fake.says("Added.")
+            type("I need to be reminded of something, $title")
+            asked("Add this to your calendar?")
+            assertTrue(calendar.kept.none { it.getAsString("title") == title })
+            picture("calendar-$title")
+            type("add it")
+            waitFor(title) { calendar.kept.any { it.getAsString("title") == title } && view.lines.last().text == "Added." && view.doing.isEmpty() }
+        }
+        type("What's on tomorrow?")
+        waitFor("the day") { view.lines.last().let { !it.mine && it.text.startsWith("Tomorrow, ") && "All day, Birthday" in it.text && ", Dentist" in it.text } }
+        assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
+    }
+
     @Test fun `asks which one and then for a yes before it calls`() {
         open()
         type("Call Sam")

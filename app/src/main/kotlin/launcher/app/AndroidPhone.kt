@@ -78,6 +78,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
         Access.NOTIFY -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
+        Access.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
         Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)

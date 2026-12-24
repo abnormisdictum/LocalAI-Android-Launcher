@@ -1,5 +1,6 @@
 package launcher.catalogue
 
+import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.App
 import launcher.contracts.Person
@@ -10,9 +11,9 @@ import launcher.contracts.Theme
  * Simple commands, understood by plain rules without any AI, so they work at once and without a
  * server. Each rule knows one kind of command and gives null for anything else.
  */
-internal class Commands(private val apps: () -> List<App>) {
+internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::translate, ::navigate, ::play, ::open)
+    private val rules: List<(String) -> Action?> = listOf(::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::calendar, ::translate, ::navigate, ::play, ::open)
 
     fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
 
@@ -54,6 +55,11 @@ internal class Commands(private val apps: () -> List<App>) {
 
     private fun missed(said: String): Action? = Action.MissedCalls.takeIf { Regex("(?i)^(who called|any missed calls|(show |read )?(me )?(my )?missed calls)( me)?$").matches(said) }
 
+    private fun calendar(said: String): Action? {
+        val rest = CALENDAR.firstNotNullOfOrNull { it.matchEntire(said) }?.groupValues?.get(1)?.trim() ?: return null
+        return days(rest.ifEmpty { "today" }, today())?.let(Action::ReadCalendar)
+    }
+
     private fun translate(said: String): Action? = TRANSLATE.firstNotNullOfOrNull { it.matchEntire(said) }?.destructured
         ?.let { (words, language) -> Action.Translate(words.trim(' ', '\'', '"', '“', '”'), language.replaceFirstChar(Char::uppercase)) }
 
@@ -75,6 +81,11 @@ internal class Commands(private val apps: () -> List<App>) {
     private companion object {
         val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
         val TRANSLATE = listOf(Regex("(?i)translate (.+) (?:to|into) (\\p{L}+)"), Regex("(?i)how (?:do|would|can) (?:i|you) say (.+) in (\\p{L}+)"))
+        val CALENDAR = listOf(
+            Regex("(?i)(?:what's|what is|show me|read)(?: on)?(?: in)? my (?:calendar|agenda|schedule|diary)(?: like)?((?: on| for)? .+)?"),
+            Regex("(?i)what(?:'s| is) on (.+)"),
+            Regex("(?i)(?:what do i have|do i have anything|have i got anything|am i free)(?: on| planned)?( .+)?"),
+        )
         val THEMES = mapOf("light" to Theme.LIGHT, "dark" to Theme.DARK, "black" to Theme.BLACK, "high contrast" to Theme.HIGH_CONTRAST, "wallpaper" to Theme.WALLPAPER, "wallpaper colours" to Theme.WALLPAPER, "wallpaper colors" to Theme.WALLPAPER)
         val PAGES = mapOf(
             "wifi" to SettingsPage.WIFI, "wi fi" to SettingsPage.WIFI, "bluetooth" to SettingsPage.BLUETOOTH, "mobile data" to SettingsPage.MOBILE_DATA,

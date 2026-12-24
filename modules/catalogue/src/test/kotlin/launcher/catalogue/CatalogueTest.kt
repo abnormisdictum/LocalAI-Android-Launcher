@@ -1,7 +1,10 @@
 package launcher.catalogue
 
+import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.Appointment
+import launcher.contracts.Days
 import launcher.contracts.Person
 import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
@@ -19,7 +22,7 @@ class CatalogueTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
-    private val catalogue = Catalogue({ apps }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
 
     private fun said(expected: Action?, vararg words: String) = words.forEach { assertEquals(it, expected, catalogue.command(it)) }
 
@@ -61,6 +64,33 @@ class CatalogueTest {
         said(Action.Torch(false), "turn the torch off")
         said(Action.Volume(40), "set the volume to forty percent", "volume 40")
         said(Action.UseTheme(Theme.DARK), "switch to dark", "Switch to dark mode")
+    }
+
+    @Test fun `understands questions about the calendar`() {
+        val today = LocalDate.of(2026, 12, 24)
+        said(Action.ReadCalendar(Days(today)), "What's on my calendar?", "what's on today", "Read my agenda")
+        said(Action.ReadCalendar(Days(today.plusDays(1))), "What's on tomorrow?", "what do I have tomorrow", "show me my calendar for tomorrow", "Am I free on Friday?")
+        said(Action.ReadCalendar(Days(today, today.plusDays(3))), "What's on this week?")
+        said(null, "what's on TV tonight", "what's on tomorrow and who is coming", "what do I have to pay")
+    }
+
+    @Test fun `reads days as people say them`() {
+        val today = LocalDate.of(2026, 12, 24)
+        mapOf("Thursday" to "2026-12-24", "next Thursday" to "2026-12-31", "the day after tomorrow" to "2026-12-26", "2026-12-27" to "2026-12-27", "3 March" to "2027-03-03", "March 3rd, 2028" to "2028-03-03", "the 31st of December" to "2026-12-31")
+            .forEach { (said, date) -> assertEquals(said, LocalDate.parse(date), day(said, today)) }
+        listOf("someday", "31 February", "the 99th", "").forEach { assertNull(it, day(it, today)) }
+        assertEquals(Days(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 3)), days("next week", today))
+        assertEquals(Days(LocalDate.of(2026, 12, 26), LocalDate.of(2026, 12, 27)), days("this weekend", today))
+    }
+
+    @Test fun `makes appointments`() {
+        fun add(vararg values: Pair<String, String>) = (catalogue.action(ToolCall("1", "add_to_calendar", mapOf("title" to "Dentist", *values))) as Action.AddAppointment).what
+        val day = LocalDate.of(2026, 12, 25)
+        assertEquals(Appointment("Dentist", day.atTime(15, 30), day.atTime(16, 30)), add("day" to "tomorrow", "time" to "3:30 pm"))
+        assertEquals(Appointment("Dentist", day.atTime(23, 30), day.plusDays(1).atTime(0, 15)), add("day" to "Friday", "time" to "23:30", "length" to "45 minutes"))
+        assertEquals(Appointment("Dentist", day.atStartOfDay(), day.plusDays(1).atStartOfDay(), allDay = true), add("day" to "2026-12-25"))
+        assertThrows(Problem::class.java) { add("day" to "soon") }
+        assertThrows(Problem::class.java) { add("day" to "tomorrow", "time" to "later") }
     }
 
     @Test fun `understands translations`() {

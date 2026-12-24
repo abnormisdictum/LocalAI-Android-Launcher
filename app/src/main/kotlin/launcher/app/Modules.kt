@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
+import launcher.calendar.PhoneCalendar
 import launcher.calls.Calls
 import launcher.catalogue.Catalogue
 import launcher.chats.Chats
@@ -63,6 +64,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val links = slot("App links") { DeepLinks(context) }
     val contacts = slot("Contacts") { Contacts(context) }
     val calls = slot("Calls") { Calls(context) }
+    val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
