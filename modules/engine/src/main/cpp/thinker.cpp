@@ -36,6 +36,7 @@ Thinker::Thinker(FILE * file) : model(load(file)) {
     params.abort_callback_data = this;
     context.reset(llama_init_from_model(model.get(), params));
     if (!context) throw std::runtime_error("The phone has too little free memory for this AI model.");
+    batch.reset(llama_batch_ext_init(context.get()));
     templates = common_chat_templates_init(model.get(), "");
 }
 
@@ -55,7 +56,7 @@ std::vector<llama_token> Thinker::tokens_of(const std::string & prompt) const {
 // Reads the prompt, except for the start that is still held from the last time: the rules and tools stay the same.
 void Thinker::read(const std::vector<llama_token> & prompt) {
     for (size_t at = keep_same_start(prompt); at < prompt.size(); at += BATCH_TOKENS) {
-        take_in(const_cast<llama_token *>(prompt.data()) + at, std::min<size_t>(BATCH_TOKENS, prompt.size() - at));
+        take_in(prompt.data() + at, std::min<size_t>(BATCH_TOKENS, prompt.size() - at));
     }
 }
 
@@ -72,14 +73,27 @@ size_t Thinker::keep_same_start(const std::vector<llama_token> & prompt) {
     return same;
 }
 
-void Thinker::take_in(llama_token * tokens, int count) {
-    if (llama_decode(context.get(), llama_batch_get_one(tokens, count)) != 0) {
+void Thinker::take_in(const llama_token * tokens, int count) {
+    fill_batch(tokens, count);
+    if (llama_process(context.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
         llama_memory_clear(llama_get_memory(context.get()), true);
         held.clear();
         check_wanted();
         throw std::runtime_error("The AI on this phone couldn't go on.");
     }
     held.insert(held.end(), tokens, tokens + count);
+}
+
+// Puts the tokens in the batch, right after what is held. Only the last one is asked what comes next.
+void Thinker::fill_batch(const llama_token * tokens, int count) {
+    llama_batch_ext_clear(batch.get());
+    for (int i = 0; i < count; i++) {
+        const llama_pos place = held.size() + i;
+        const int at = llama_batch_ext_add_token(batch.get(), 0, tokens[i]);
+        if (at < 0) throw std::runtime_error("The AI on this phone couldn't go on.");
+        llama_batch_ext_set_pos(batch.get(), at, &place);
+    }
+    llama_batch_ext_set_output_logits(batch.get(), count - 1, true);
 }
 
 common_chat_msg Thinker::write(common_chat_session & chat, const std::function<void(const std::string &)> & on_words) {

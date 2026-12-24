@@ -25,12 +25,14 @@ private:
     std::vector<llama_token> tokens_of(const std::string & prompt) const;
     void read(const std::vector<llama_token> & prompt);
     size_t keep_same_start(const std::vector<llama_token> & prompt);
-    void take_in(llama_token * tokens, int count);
+    void take_in(const llama_token * tokens, int count);
+    void fill_batch(const llama_token * tokens, int count);
     common_chat_msg write(common_chat_session & chat, const std::function<void(const std::string &)> & on_words);
     void check_wanted() const;
 
     llama_model_ptr model;
     llama_context_ptr context;
+    llama_batch_ext_ptr batch;
     common_chat_templates_ptr templates;
     std::vector<llama_token> held; // what the context holds now
     std::atomic<bool> stopped{false};

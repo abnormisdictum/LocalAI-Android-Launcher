@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
 plugins {
     id("com.android.application") version "9.5.3" apply false
     id("com.android.library") version "9.5.3" apply false
+    id("com.android.lint") version "9.5.3" apply false
     id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }
@@ -11,6 +12,7 @@ plugins {
 // What every module shares, so that a module's own build file only says what is special about it.
 subprojects {
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        pluginManager.apply("com.android.lint") // without it, lint passes over these modules
         dependencies {
             // Android has org.json built in; these modules only need it to compile and to be tested.
             "compileOnly"("org.json:json:20261213")
