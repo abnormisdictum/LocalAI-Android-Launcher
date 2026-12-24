@@ -16,6 +16,12 @@ dependencyResolutionManagement {
             metadataSources { artifact() }
             content { includeGroup("k2-fsa") }
         }
+        // The AI engine's source, at one fixed version. It is built with the app.
+        ivy("https://codeload.github.com") {
+            patternLayout { artifact("[organisation]/[module]/tar.gz/refs/tags/[revision]") }
+            metadataSources { artifact() }
+            content { includeGroup("ggml-org") }
+        }
     }
 }
 rootProject.name = "LocalAILauncher"

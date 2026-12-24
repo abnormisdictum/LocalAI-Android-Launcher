@@ -7,10 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import java.util.UUID
@@ -48,6 +51,12 @@ class AndroidPhone(private val context: Context) : Phone {
         if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !isHome) ask(StartActivityForResult(), roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
     }
 
+    override val metered: Boolean get() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
+    override suspend fun pickFile(): Picked? = ask(OpenDocument(), arrayOf("*/*"))?.let { file -> Picked(nameOf(file)) { context.contentResolver.openInputStream(file) ?: throw Problem("That file can't be opened.") } }
+
+    private fun nameOf(file: Uri) = context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Model"
+
     private fun has(access: Access) = if (access == Access.BRIGHTNESS) Settings.System.canWrite(context) else permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
 
     private fun permissions(access: Access): List<String> = when (access) {
@@ -62,11 +71,11 @@ class AndroidPhone(private val context: Context) : Phone {
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */
-    private suspend fun <I, O> ask(contract: ActivityResultContract<I, O>, input: I) = withContext(Dispatchers.Main) {
-        val registry = screen?.activityResultRegistry ?: return@withContext
-        suspendCancellableCoroutine { waiting ->
+    private suspend fun <I, O> ask(contract: ActivityResultContract<I, O>, input: I): O? = withContext(Dispatchers.Main) {
+        val registry = screen?.activityResultRegistry ?: return@withContext null
+        suspendCancellableCoroutine<O?> { waiting ->
             var close = {}
-            val question = registry.register(UUID.randomUUID().toString(), contract) { close(); waiting.resume(Unit) { _, _, _ -> } }
+            val question = registry.register(UUID.randomUUID().toString(), contract) { answer -> close(); waiting.resume(answer) { _, _, _ -> } }
             close = question::unregister
             waiting.invokeOnCancellation { question.unregister() }
             question.launch(input)

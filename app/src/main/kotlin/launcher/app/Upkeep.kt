@@ -5,6 +5,7 @@ import launcher.contracts.AppMenu
 import launcher.contracts.Chat
 import launcher.contracts.Choices
 import launcher.contracts.Model
+import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Server
 import launcher.contracts.ServerCheck
@@ -67,10 +68,19 @@ class Upkeep(private val modules: Modules) {
         show { it.copy(check = check) }
     }
 
-    /** Makes sure that the server's models are known, as they aren't when it was away at the start. */
+    /** Makes sure that the server's models are known, as they aren't when it was away at the start. The phone may do without them. */
     suspend fun needModels() {
+        try {
+            askModels()
+        } catch (away: Problem) {
+            if (!away.unreachable || !modules.phoneCan(Use.CHAT)) throw away
+        }
+    }
+
+    private suspend fun askModels() {
+        if (modules.phoneCan(Use.CHAT) && modules.settings.use { it.read() }.phoneUse == PhoneUse.ALWAYS) return
         if (modules.settings.use { it.read() }.chatModel.isNotEmpty()) return
-        if (modules.settings.use { it.read() }.server == null) throw Problem("Connect to your LocalAI server first, in Settings.")
+        if (modules.settings.use { it.read() }.server == null) throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
         modules.library.use { it.models() }.let(::pickModels)
     }
 

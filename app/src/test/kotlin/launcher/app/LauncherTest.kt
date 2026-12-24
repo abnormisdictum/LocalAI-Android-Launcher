@@ -5,6 +5,8 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkInfo
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
@@ -14,17 +16,33 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import java.io.File
+import java.io.InputStream
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Line
+import launcher.contracts.Message
+import launcher.contracts.Mind
+import launcher.contracts.Offer
+import launcher.contracts.Problem
+import launcher.contracts.Role
+import launcher.contracts.Sound
+import launcher.contracts.Tool
+import launcher.contracts.ToolCall
+import launcher.contracts.WebRequest
+import launcher.contracts.Wire
+import launcher.contracts.PhoneUse
 import launcher.contracts.Page
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.backend.Models
+import launcher.backend.ServerMind
+import launcher.router.DataRouter
 import launcher.settings.SettingsHandler
 import org.json.JSONObject
 import org.junit.After
@@ -40,6 +58,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.annotation.GraphicsMode
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
@@ -212,6 +231,58 @@ class LauncherTest {
             answered("Hi.")
             assertEquals(before, fake.asked.size)
         }
+    }
+
+    /** The phone's AI in tests: the real one is in a process of its own, with a model of a gigabyte. */
+    private class SmallMind(val replies: MutableList<Message>) : Mind {
+        val asked = mutableListOf<Pair<List<Message>, List<Tool>>>()
+        override val onPhone get() = true
+        override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message { asked += messages to tools; return replies.removeAt(0) }
+        override suspend fun hear(speech: Sound) = error("not asked")
+        override suspend fun speak(text: String) = error("not asked")
+    }
+
+    @Test fun `when the server is away, the phone answers with its own model`() {
+        choices = choices.copy(phoneUse = PhoneUse.WHEN_AWAY)
+        File(app.filesDir, "models/CHAT").apply { mkdirs() }.resolve("Small").writeText("GGUF")
+        open()
+        val small = SmallMind(mutableListOf(Message(Role.ASSISTANT, "", listOf(ToolCall("c", "set_timer", mapOf("length" to "12 minutes")))), Message(Role.ASSISTANT, "Your pasta timer runs.")))
+        app.modules.router.make = { DataRouter(ServerMind(object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = throw Problem("away", unreachable = true) }) { Models("llama", "", "") }, { small }) { PhoneUse.WHEN_AWAY } }
+        type("I need twelve minutes for the pasta")
+        answered("Your pasta timer runs.")
+        assertEquals(720, nextStarted()!!.getIntExtra("android.intent.extra.alarm.LENGTH", 0))
+        val (messages, tools) = small.asked.first()
+        assertTrue(messages.last().text.startsWith("I need twelve minutes for the pasta\n(It is "))
+        assertTrue("search_knowledge" !in tools.map { it.name })
+        assertEquals(messages.first(), small.asked.last().first.first())
+    }
+
+    @Test fun `a model comes to the phone only when asked for, and can be removed`() {
+        choices = choices.copy(anyNetwork = true)
+        fake.answers["GET /api/chats/files?path=%2FModels"] = """{"entries":[{"name":"Tiny.gguf","path":"/Models/Tiny.gguf","kind":"file","size":10},{"name":"notes.txt"}]}"""
+        fake.answers["GET /api/chats/files/content?path=%2FModels%2FTiny.gguf"] = "GGUF model"
+        open()
+        app.orchestrator.on(Event.Go(Page.OFFLINE))
+        waitFor("the server's models") { view.offline.onServer.map { it.name } == listOf("Tiny.gguf") }
+        assertTrue(view.offline.kept.isEmpty())
+        assertTrue(fake.asked.none { "content" in it.first })
+        picture("offline")
+        rule.onNodeWithText("Tiny.gguf").performScrollTo().performClick()
+        waitFor("the model") { view.offline.kept.map { it.name } == listOf("Tiny") && view.offline.arriving == null }
+        assertTrue("ready" in view.notice)
+        rule.onNodeWithText("When the server is away").performScrollTo().performClick()
+        waitFor("the choice") { view.choices.phoneUse == PhoneUse.WHEN_AWAY }
+        picture("offline-kept")
+        rule.onNodeWithText("Remove").performScrollTo().performClick()
+        waitFor("nothing left") { view.offline.kept.isEmpty() }
+    }
+
+    @Test fun `large downloads wait for Wi-Fi unless the person allows more`() {
+        open()
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_MOBILE, 0, true, NetworkInfo.State.CONNECTED))
+        app.orchestrator.on(Event.Fetch(Offer("Big", fake.address + "/big")))
+        waitFor("the reason") { "Wi-Fi" in view.notice }
+        assertTrue(fake.asked.none { it.first == "GET /big" })
     }
 
     @Test fun `every page draws in every theme`() {

@@ -6,32 +6,16 @@ import launcher.contracts.Problem
 import launcher.contracts.Role
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
+import launcher.contracts.json
+import launcher.contracts.readValues
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 
 /** What /v1/chat/completions is asked. */
 internal fun chatRequest(model: String, messages: List<Message>, tools: List<Tool>): JSONObject {
-    val request = JSONObject().put("model", model).put("stream", true).put("messages", JSONArray(messages.map(::messageJson)))
-    if (tools.isNotEmpty()) request.put("tools", JSONArray(tools.map(::toolJson)))
+    val request = JSONObject().put("model", model).put("stream", true).put("messages", JSONArray(messages.map { json(it) }))
+    if (tools.isNotEmpty()) request.put("tools", JSONArray(tools.map { json(it) }))
     return request
-}
-
-private fun messageJson(message: Message): JSONObject {
-    val json = JSONObject().put("role", message.role.name.lowercase()).put("content", message.text)
-    if (message.answers.isNotEmpty()) json.put("tool_call_id", message.answers)
-    if (message.calls.isNotEmpty()) json.put("tool_calls", JSONArray(message.calls.map(::callJson)))
-    return json
-}
-
-private fun callJson(call: ToolCall) = JSONObject().put("id", call.id).put("type", "function")
-    .put("function", JSONObject().put("name", call.tool).put("arguments", JSONObject(call.values).toString()))
-
-private fun toolJson(tool: Tool): JSONObject {
-    val inputs = JSONObject()
-    tool.inputs.forEach { (name, about) -> inputs.put(name, JSONObject().put("type", "string").put("description", about)) }
-    val parameters = JSONObject().put("type", "object").put("properties", inputs).put("required", JSONArray(tool.inputs.keys - tool.optional))
-    return JSONObject().put("type", "function").put("function", JSONObject().put("name", tool.name).put("description", tool.about).put("parameters", parameters))
 }
 
 /** Reads a streamed reply to its end; [onWords] hears the text so far each time there is more. */
@@ -72,13 +56,5 @@ private class PartialCall {
         arguments.append(function.text("arguments"))
     }
 
-    fun whole(index: Int) = ToolCall(id.ifEmpty { "call_$index" }, name, values(arguments.toString()))
-}
-
-/** The arguments a model wrote; none when it wrote something that isn't JSON, which the tool then complains about. */
-private fun values(arguments: String): Map<String, String> = try {
-    val json = JSONObject(arguments.ifBlank { "{}" })
-    json.keys().asSequence().filterNot(json::isNull).associateWith { json.get(it).toString() }
-} catch (_: JSONException) {
-    emptyMap()
+    fun whole(index: Int) = ToolCall(id.ifEmpty { "call_$index" }, name, readValues(arguments.toString()))
 }

@@ -71,18 +71,23 @@ class CatalogueTest {
 
     @Test fun `turns tool calls into actions and checks their values`() {
         fun action(tool: String, vararg values: Pair<String, String>) = catalogue.action(ToolCall("1", tool, mapOf(*values)))
-        assertEquals(Action.Timer(60, "Tea"), action("set_timer", "seconds" to "60", "label" to "Tea"))
+        assertEquals(Action.Timer(60, "Tea"), action("set_timer", "length" to "60", "label" to "Tea"))
+        assertEquals(Action.Timer(720), action("set_timer", "length" to "twelve minutes"))
+        assertEquals(Action.Alarm(6, 45), action("set_alarm", "time" to "a quarter to seven"))
+        assertEquals(Action.Alarm(18, 30), action("set_alarm", "time" to "half past six pm"))
+        assertEquals(Action.Alarm(12, 50), action("set_alarm", "time" to "ten to one"))
         assertEquals(Action.SendText(Person("Sam"), "Hi"), action("send_message", "person" to "Sam", "message" to "Hi", "language" to "English"))
         assertEquals(Action.OpenShortcut(Shortcut(notes, "new", "New note")), action("run_app_action", "id" to "org.notes/new"))
         assertEquals(Action.OpenSettings(SettingsPage.BLUETOOTH), action("phone_setting", "setting" to "bluetooth", "value" to "on"))
-        assertThrows(Problem::class.java) { action("set_timer", "seconds" to "-5") }
+        assertThrows(Problem::class.java) { action("set_timer", "length" to "-5") }
+        assertEquals(Action.Volume(20), action("phone_setting", "setting" to "sound", "value" to "20"))
         assertThrows(Problem::class.java) { action("call") }
         assertThrows(Problem::class.java) { action("open_app", "app" to "Nothing like it") }
         assertThrows(Problem::class.java) { action("run_app_action", "id" to "intent://evil") }
         assertThrows(Problem::class.java) { action("delete_everything") }
     }
 
-    @Test fun `every tool names only its own inputs as optional`() = catalogue.tools.forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }
+    @Test fun `every tool names only its own inputs as optional`() = catalogue.tools(small = false).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }
 
     @Test fun `finds app actions`() {
         assertEquals("org.notes/new: New note (Simple Notes)", catalogue.find("make a new note"))

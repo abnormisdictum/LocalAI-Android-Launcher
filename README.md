@@ -15,13 +15,27 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Chats** are saved on the server in a project named "Launcher".
 - **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.
 
+### Without the server
+
+The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there, and the phone answers only when you choose so: when the server is away, or always.
+
+| For | Tried with the launcher | Download |
+|---|---|---|
+| Thinking | Qwen3 1.7B | 1.1 GB |
+| Listening | Moonshine tiny (English), or Whisper base (many languages) | 108 MB, 208 MB |
+| Voice | Supertonic 2 | 85 MB |
+
+Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone. Small models are slower than a server and make more mistakes. Knowledge, and remembering new things, wait for the server.
+
 ### Not there yet
 
-Working without the server (AI, speech recognition and voices on the phone, with downloads in Settings), notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation and a wake phrase.
+Notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation and a wake phrase.
 
 ## Security
 
 - Only the module `connection` can open connections. It refuses any address but your server's, and follows no redirects. The build fails if other code uses the network.
+- The one exception is a model file whose download you start yourself. It must be encrypted, may only be passed on to where Hugging Face or GitHub keep their files, and never carries your server's key.
+- A downloaded file is checked against its SHA-256 fingerprint when there is one. The AI runs in an isolated process, without network, files or permissions. Speech runs in a process of its own, but not an isolated one, because its engine has to open files by name.
 - Without encryption (`http`), it connects only to a server on your own network, and only after you agree.
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - Fixed rules, not the AI model, decide what needs your yes. If those rules fail, nothing is done.
@@ -40,12 +54,14 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 |---|---|
 | `connection` | The only way to the server |
 | `backend` | What LocalAI's calls look like |
-| `router` | Picks who answers: the server, later also the phone |
+| `router` | Picks who answers: the server or the phone |
 | `catalogue` | What can be asked for, and simple commands that need no AI |
 | `security` | What needs a yes, and hiding login codes |
 | `communication` | The question on screen and its answer |
 | `drawing` | Every screen and theme |
-| `sound`, `engine` | Microphone and speaker; hearing when you stop talking |
+| `sound` | Microphone and speaker |
+| `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
+| `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `contacts`, `calls`, `texts`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
@@ -62,4 +78,4 @@ A tag such as `v0.1.0` publishes a signed APK. It needs the repository secrets `
 
 ## Licence
 
-GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.
+GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.

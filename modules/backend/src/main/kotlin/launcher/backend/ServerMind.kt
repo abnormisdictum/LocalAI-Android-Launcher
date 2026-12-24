@@ -34,7 +34,7 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
         return wire.ask(WebRequest("POST", "/v1/audio/speech", request.toString().toByteArray())) { decodeWav(it.readBytes()) }
     }
 
-    private fun chosen(model: String, what: String) = model.ifBlank { throw Problem("Your server has no $what model yet. Install one there, then choose it in Settings.") }
+    private fun chosen(model: String, what: String) = model.ifBlank { throw Problem("Your server has no $what model yet. Install one there, then choose it in Settings.", unreachable = true) }
 
     private companion object {
         /** A large model may take minutes to load before its first word. */

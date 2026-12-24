@@ -3,6 +3,7 @@ package launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Choices
+import launcher.contracts.PhoneUse
 import launcher.contracts.Server
 import launcher.contracts.Theme
 
@@ -23,6 +24,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         pinned = text("pinned").split(' ').filter(String::isNotEmpty),
         setUp = store.getBoolean("setUp", false),
         projectId = text("projectId"),
+        phoneUse = PhoneUse.entries.find { it.name == text("phoneUse") } ?: PhoneUse.NEVER,
+        anyNetwork = store.getBoolean("anyNetwork", false),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -39,6 +42,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("pinned", choices.pinned.joinToString(" "))
         putBoolean("setUp", choices.setUp)
         putString("projectId", choices.projectId)
+        putString("phoneUse", choices.phoneUse.name)
+        putBoolean("anyNetwork", choices.anyNetwork)
         apply()
     }
 

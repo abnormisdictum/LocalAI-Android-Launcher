@@ -28,8 +28,8 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         Offer(Tool("open_app", "Open an app.", mapOf("app" to "The app's name"))) { Action.OpenApp(app(need(it, "app"))) },
         Offer(Tool("find_app_actions", "Find what installed apps can do, such as a new note or a playlist. Then use run_app_action.", mapOf("words" to "The app's name or what to do"))) { Action.FindAppActions(need(it, "words")) },
         Offer(Tool("run_app_action", "Run an action that find_app_actions found.", mapOf("id" to "Its id"))) { Action.OpenShortcut(shortcut(need(it, "id"))) },
-        Offer(Tool("set_timer", "Start a timer.", mapOf("seconds" to "Its length in seconds", "label" to "What it is for"), setOf("label"))) { Action.Timer(number(it, "seconds", 1..86_400), it["label"].orEmpty()) },
-        Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day.", mapOf("time" to "24-hour time such as 07:30", "label" to "What it is for"), setOf("label")), ::alarm),
+        Offer(Tool("set_timer", "Start a timer.", mapOf("length" to "How long, as the user said it, such as 90 seconds or 12 minutes", "label" to "What it is for"), setOf("label"))) { Action.Timer(length(it), it["label"].orEmpty()) },
+        Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day.", mapOf("time" to "The time as the user said it, such as 7:30 pm or a quarter to seven", "label" to "What it is for"), setOf("label")), ::alarm),
         Offer(Tool("navigate", "Show the way to a place in the maps app.", mapOf("place" to "An address or place name; home for the user's home"))) { Action.Navigate(need(it, "place")) },
         Offer(Tool("play", "Play music.", mapOf("what" to "A song, artist or mood", "app" to "The music app, when the user names one"), setOf("app"))) { values -> Action.Play(need(values, "what"), values["app"]?.ifBlank { null }?.let(::app)) },
         Offer(Tool("search_web", "Open a web search in the user's browser. You don't see the results.", mapOf("words" to "What to search for"))) { Action.SearchWeb(need(it, "words")) },
@@ -46,6 +46,9 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
 
     val all: List<Tool> = offers.map(Offer::tool)
 
+    /** The few that a small model on the phone chooses well from, and that need no server. */
+    val few: List<Tool> = all.filter { it.name in FEW }
+
     /** The action that [call] asks for; a [Problem] tells the model what is wrong with it. */
     fun action(call: ToolCall): Action = (offers.find { it.tool.name == call.tool } ?: throw Problem("There is no tool ${call.tool}.")).action(call.values)
 
@@ -55,6 +58,9 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         else Action.SendText(person(values), need(values, "message"), language)
     }
 
+    /** A bare number is in seconds. */
+    private fun length(values: Map<String, String>) = need(values, "length").let { seconds(it) ?: it.toIntOrNull() }?.takeIf { it in 1..86_400 } ?: throw Problem("length must look like 12 minutes.")
+
     private fun alarm(values: Map<String, String>): Action {
         val (hour, minute) = timeOfDay(need(values, "time")) ?: throw Problem("time must look like 07:30.")
         return Action.Alarm(hour, minute, values["label"].orEmpty())
@@ -62,6 +68,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
 
     private fun setting(values: Map<String, String>): Action = when (val name = need(values, "setting").trim().lowercase()) {
         "volume" -> Action.Volume(number(values, "value", 0..100))
+        "sound" -> if (values["value"]?.trimEnd('%')?.toIntOrNull() == null) Action.OpenSettings(SettingsPage.SOUND) else Action.Volume(number(values, "value", 0..100))
         "brightness" -> Action.Brightness(number(values, "value", 0..100))
         "torch" -> Action.Torch(!need(values, "value").equals("off", ignoreCase = true))
         else -> Action.OpenSettings(SettingsPage.entries.find { it.name.lowercase() == name } ?: throw Problem("There is no setting $name."))
@@ -77,6 +84,10 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     private fun app(name: String) = bestNamed(name, apps(), App::label) ?: throw Problem("There is no app called $name on this phone.")
 
     private fun shortcut(id: String) = shortcuts().find { idOf(it) == id } ?: throw Problem("There is no app action $id. Use find_app_actions first.")
+
+    private companion object {
+        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "phone_setting")
+    }
 }
 
 /** What the model calls a shortcut by. */

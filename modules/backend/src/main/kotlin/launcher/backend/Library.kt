@@ -3,7 +3,11 @@ package launcher.backend
 import java.time.Instant
 import launcher.contracts.Chat
 import launcher.contracts.Model
+import launcher.contracts.Offer
 import launcher.contracts.Passage
+import launcher.contracts.Problem
+import launcher.contracts.Refused
+import launcher.contracts.Server
 import launcher.contracts.Use
 import launcher.contracts.Wire
 import org.json.JSONArray
@@ -58,7 +62,18 @@ class Library(private val wire: Wire) {
 
     private fun source(about: JSONObject?) = listOf("title", "filename", "file", "source").firstNotNullOfOrNull { about?.text(it)?.ifBlank { null } }.orEmpty()
 
+    /** The model files that the person put into the folder "Models" of their files on the server. There may be no such folder. */
+    suspend fun modelFiles(server: Server): List<Offer> = try {
+        wire.json("GET", "$FILES?path=${encoded(MODELS)}").optJSONArray("entries").objects().filter { file -> ENDINGS.any(file.text("name")::endsWith) }
+            .map { Offer(it.text("name"), server.address.trimEnd('/') + "$FILES/content?path=${encoded(MODELS + "/" + it.text("name"))}", bytes = it.optLong("size")) }
+    } catch (none: Problem) {
+        if ((none.cause as? Refused)?.code == 404) emptyList() else throw none
+    }
+
     private companion object {
+        const val FILES = "/api/chats/files"
+        const val MODELS = "/Models"
+        val ENDINGS = listOf(".gguf", ".tar.bz2")
         const val NAME = "Launcher"
         const val PROJECTS = "/api/chats/projects"
         const val COLLECTIONS = "/api/collections"
