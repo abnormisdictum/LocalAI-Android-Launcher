@@ -28,6 +28,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
@@ -484,6 +487,24 @@ class LauncherTest {
                 if (theme == Theme.DARK || page == Page.HOME) picture("${page.name.lowercase()}-${theme.name.lowercase()}") else rule.waitForIdle()
             }
         }
+    }
+
+    @Test fun `stop frees the screen at once, also when the engine can't stop yet`() {
+        open()
+        val busy = CountDownLatch(1)
+        val stubborn = object : Mind by ServerMind(object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = error("not used") }, { Models("", "", "") }) {
+            override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message = withContext(Dispatchers.IO) { busy.await(); Message(Role.ASSISTANT, "Too late") }
+        }
+        app.modules.router.make = { DataRouter(stubborn, { null }) { PhoneUse.NEVER } }
+        app.modules.router.use { }
+        type("Tell me a story")
+        waitFor("the stop button") { view.doing.isNotEmpty() && view.lines.isNotEmpty() }
+        rule.onNodeWithContentDescription("Stop").performClick()
+        waitFor("a free screen") { idle() }
+        busy.countDown()
+        type("Set a timer for 5 minutes")
+        answered("5 minutes, starting now")
+        assertFalse(view.lines.any { it.text == "Too late" })
     }
 
     @Test fun `whichever module fails, the home screen stays`() {

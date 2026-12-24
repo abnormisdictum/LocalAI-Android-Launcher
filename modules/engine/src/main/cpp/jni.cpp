@@ -31,26 +31,26 @@ auto guarded(JNIEnv * env, Work work) -> decltype(work()) {
 }
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_launcher_engine_Thinker_load(JNIEnv * env, jobject, jint file) {
+extern "C" JNIEXPORT jlong JNICALL Java_launcher_engine_Thinker_load(JNIEnv * env, jobject, jint file, jint request) {
     return guarded(env, [&]() -> jlong {
         std::unique_ptr<FILE, int (*)(FILE *)> open(fdopen(dup(file), "rb"), fclose);
         if (!open) throw std::runtime_error("The AI model's file can't be opened.");
-        return reinterpret_cast<jlong>(new Thinker(open.get()));
+        return reinterpret_cast<jlong>(new Thinker(open.get(), request));
     });
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL Java_launcher_engine_Thinker_answer(JNIEnv * env, jobject, jlong at, jbyteArray messages, jbyteArray tools, jobject listener) {
+extern "C" JNIEXPORT jbyteArray JNICALL Java_launcher_engine_Thinker_answer(JNIEnv * env, jobject, jlong at, jint request, jbyteArray messages, jbyteArray tools, jobject listener) {
     return guarded(env, [&]() -> jbyteArray {
         jmethodID words = env->GetMethodID(env->GetObjectClass(listener), "words", "([B)V");
-        return bytes(env, thinker(at)->answer(text(env, messages), text(env, tools), [&](const std::string & so_far) {
+        return bytes(env, thinker(at)->answer(request, text(env, messages), text(env, tools), [&](const std::string & so_far) {
             jbyteArray piece = bytes(env, so_far);
             env->CallVoidMethod(listener, words, piece);
             env->DeleteLocalRef(piece);
-            if (env->ExceptionCheck()) thinker(at)->stop();
+            if (env->ExceptionCheck()) Thinker::stop(request);
         }));
     });
 }
 
-extern "C" JNIEXPORT void JNICALL Java_launcher_engine_Thinker_stop(JNIEnv *, jobject, jlong at) { thinker(at)->stop(); }
+extern "C" JNIEXPORT void JNICALL Java_launcher_engine_Thinker_00024Companion_stop(JNIEnv *, jobject, jint request) { Thinker::stop(request); }
 
 extern "C" JNIEXPORT void JNICALL Java_launcher_engine_Thinker_free(JNIEnv *, jobject, jlong at) { delete thinker(at); }
