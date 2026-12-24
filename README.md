@@ -20,9 +20,9 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Chats** are saved on the server in a project named "Launcher".
 - **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.
 
-### Without the server
+### Server or phone
 
-The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on while you use other apps or the screen is off, and by themselves after a restart. The phone answers only when you choose so: when the server is away, or always.
+Thinking, listening and the voice each have their own choice in Settings, Server or phone: your server, your server and then the phone when it is away, or this phone. The phone needs a model for each, which you download on the same page. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on while you use other apps or the screen is off, and by themselves after a restart.
 
 | For | Tried with the launcher | Download |
 |---|---|---|

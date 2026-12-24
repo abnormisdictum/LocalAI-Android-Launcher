@@ -8,14 +8,14 @@ import launcher.contracts.Use
 
 /**
  * Chooses who answers each request: the server, or the engines on the phone, as the person set with
- * [choice]. [phone] gives null while there is no model for that use on the phone.
+ * [choice] for each use. [phone] gives null while there is no model for that use on the phone.
  */
-class DataRouter(private val server: Mind, private val phone: (Use) -> Mind?, private val choice: () -> PhoneUse) {
+class DataRouter(private val server: Mind, private val phone: (Use) -> Mind?, private val choice: (Use) -> PhoneUse) {
     private val awayAt = ConcurrentHashMap<Use, Long>()
 
     suspend fun <T> ask(use: Use, request: suspend (Mind) -> T): T {
-        val helper = if (choice() == PhoneUse.NEVER) null else phone(use)
-        if (helper != null && (choice() == PhoneUse.ALWAYS || wasAway(use))) return request(helper)
+        val helper = if (choice(use) == PhoneUse.NEVER) null else phone(use)
+        if (helper != null && (choice(use) == PhoneUse.ALWAYS || wasAway(use))) return request(helper)
         return try {
             request(server)
         } catch (away: Problem) {

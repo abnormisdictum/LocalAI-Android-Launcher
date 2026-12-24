@@ -2,7 +2,7 @@ package launcher.contracts
 
 enum class Theme { FOLLOW_PHONE, LIGHT, DARK, BLACK, HIGH_CONTRAST, WALLPAPER }
 
-/** When the models on the phone answer instead of the server. */
+/** When a model on the phone answers instead of the server's. */
 enum class PhoneUse { NEVER, WHEN_AWAY, ALWAYS }
 
 /** How the list of all apps looks. */
@@ -21,7 +21,8 @@ data class Choices(
     val pinned: List<String> = emptyList(),
     val setUp: Boolean = false,
     val projectId: String = "",
-    val phoneUse: PhoneUse = PhoneUse.NEVER,
+    /** Whether the server or the phone does it, for each use on its own. */
+    val phoneUse: Map<Use, PhoneUse> = Use.entries.associateWith { PhoneUse.NEVER },
     val anyNetwork: Boolean = false,
     val drawer: DrawerStyle = DrawerStyle.LIST,
     /** How the AI should talk and behave, in the person's own words. */

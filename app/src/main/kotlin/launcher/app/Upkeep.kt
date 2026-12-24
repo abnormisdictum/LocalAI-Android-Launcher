@@ -68,20 +68,22 @@ class Upkeep(private val modules: Modules) {
         show { it.copy(check = check) }
     }
 
-    /** Makes sure that the server's models are known, as they aren't when it was away at the start. The phone may do without them. */
-    suspend fun needModels() {
+    /** Makes sure that the server's model for [use] is known, as it isn't when the server was away at the start. The phone may do without. */
+    suspend fun needModel(use: Use) {
+        val choices = modules.settings.use { it.read() }
+        if (modules.phoneCan(use) && choices.phoneUse[use] == PhoneUse.ALWAYS || chosen(use, choices).isNotEmpty()) return
         try {
-            askModels()
+            if (choices.server == null) throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
+            modules.library.use { it.models() }.let(::pickModels)
         } catch (away: Problem) {
-            if (!away.unreachable || !modules.phoneCan(Use.CHAT)) throw away
+            if (!away.unreachable || !modules.phoneCan(use)) throw away
         }
     }
 
-    private suspend fun askModels() {
-        if (modules.phoneCan(Use.CHAT) && modules.settings.use { it.read() }.phoneUse == PhoneUse.ALWAYS) return
-        if (modules.settings.use { it.read() }.chatModel.isNotEmpty()) return
-        if (modules.settings.use { it.read() }.server == null) throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
-        modules.library.use { it.models() }.let(::pickModels)
+    private fun chosen(use: Use, choices: Choices) = when (use) {
+        Use.CHAT -> choices.chatModel
+        Use.HEAR -> choices.hearModel
+        Use.SPEAK -> choices.speakModel
     }
 
     private fun pickModels(models: List<Model>) = choose { it.copy(chatModel = pick(it.chatModel, Use.CHAT, models), hearModel = pick(it.hearModel, Use.HEAR, models), speakModel = pick(it.speakModel, Use.SPEAK, models)) }

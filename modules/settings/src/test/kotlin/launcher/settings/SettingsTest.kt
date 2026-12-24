@@ -8,6 +8,7 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.PlacedWidget
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Use
 import launcher.contracts.Wake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,9 +27,16 @@ class SettingsTest {
     @Test fun `starts with nothing chosen`() = assertEquals(Choices(), settings.read())
 
     @Test fun `keeps every choice`() {
-        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", PhoneUse.ALWAYS, anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true)
+        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true)
         settings.write(choices)
         assertEquals(choices, settings.read())
+    }
+
+    @Test fun `the one choice of earlier versions counts for each use until it has its own`() {
+        store.edit().putString("phoneUse", "ALWAYS").commit()
+        assertEquals(Use.entries.associateWith { PhoneUse.ALWAYS }, settings.read().phoneUse)
+        settings.write(settings.read().run { copy(phoneUse = phoneUse + (Use.HEAR to PhoneUse.NEVER)) })
+        assertEquals(mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.NEVER, Use.SPEAK to PhoneUse.ALWAYS), settings.read().phoneUse)
     }
 
     @Test fun `never writes the key as it is`() {

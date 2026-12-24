@@ -52,6 +52,7 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Page
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Use
 import launcher.contracts.Wake
 import launcher.backend.Models
 import launcher.backend.ServerMind
@@ -388,7 +389,7 @@ class LauncherTest {
     }
 
     @Test fun `when the server is away, the phone answers with its own model`() {
-        choices = choices.copy(phoneUse = PhoneUse.WHEN_AWAY)
+        choices = choices.copy(phoneUse = choices.phoneUse + (Use.CHAT to PhoneUse.WHEN_AWAY))
         File(app.filesDir, "models/CHAT").apply { mkdirs() }.resolve("Small").writeText("GGUF")
         open()
         val small = SmallMind(mutableListOf(Message(Role.ASSISTANT, "", listOf(ToolCall("c", "set_timer", mapOf("length" to "12 minutes")))), Message(Role.ASSISTANT, "Your pasta timer runs.")))
@@ -415,8 +416,10 @@ class LauncherTest {
         rule.onNodeWithText("Tiny.gguf").performScrollTo().performClick()
         waitFor("the model") { view.offline.kept.map { it.name } == listOf("Tiny") && view.offline.downloads.isEmpty() }
         assertTrue("ready" in view.notice)
-        rule.onNodeWithText("When the server is away").performScrollTo().performClick()
-        waitFor("the choice") { view.choices.phoneUse == PhoneUse.WHEN_AWAY }
+        rule.onAllNodesWithText("This phone")[0].performScrollTo().performClick()
+        waitFor("the choice, for this use only") { view.choices.phoneUse == mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.NEVER, Use.SPEAK to PhoneUse.NEVER) }
+        rule.onAllNodesWithText("This phone")[1].performScrollTo().performClick()
+        waitFor("words about the missing model") { rule.onAllNodesWithText("no model for this on your phone", substring = true).fetchSemanticsNodes().size == 1 }
         picture("offline-kept")
         rule.onNodeWithText("Remove").performScrollTo().performClick()
         waitFor("nothing left") { view.offline.kept.isEmpty() }
