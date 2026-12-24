@@ -10,6 +10,7 @@ import launcher.contracts.Problem
 import launcher.contracts.Sound
 import launcher.contracts.Use
 import launcher.engine.SpeechDetector
+import launcher.sound.Leveller
 import launcher.sound.SoundBox
 import launcher.sound.loudness
 
@@ -26,7 +27,8 @@ class Voice(private val modules: Modules, private val phone: Phone) {
     /** Waits for the wake word [words], calls [heard], and gives what is said next, in the same breath or after a pause. */
     suspend fun listenAfter(words: String, heard: () -> Unit): FloatArray? = modules.wakeWord.use { ear ->
         ear.start(words)
-        record { piece -> ear.hears(piece).also { if (it) heard() } }
+        val leveller = Leveller()
+        record { piece -> ear.hears(leveller.level(piece)).also { if (it) heard() } }
     }
 
     /** Ends listening now, with what was said so far. */
