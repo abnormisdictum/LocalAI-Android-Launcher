@@ -84,7 +84,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Ask -> run { typed(event.words) }
             Event.Speak -> run { speak() }
             Event.DoneSpeaking -> voice.finish()
-            Event.Stop -> run { request?.cancelAndJoin() }
+            Event.Stop -> run { stop() }
             is Event.Answer -> run { modules.communication.use { it.answer(event.yes) } }
             is Event.Pick -> run { modules.communication.use { it.pick(event.index) } }
             is Event.Go -> run { go(event.page) }
@@ -194,6 +194,12 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private suspend fun aloud(words: String) {
         val answer = turn.answer(words, aloud = true)
         if (view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))) voice.say(answer)
+    }
+
+    /** Ends the request. The screen is free at once, also when an engine needs a moment to stop. */
+    private fun stop() {
+        request?.cancel()
+        view.update { it.copy(doing = "", writing = "") }
     }
 
     /** Runs [work] as the one request, in place of any other. */
