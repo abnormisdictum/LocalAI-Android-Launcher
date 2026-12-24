@@ -23,6 +23,7 @@ import launcher.contracts.View
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
+import launcher.downloads.Downloads
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
@@ -53,6 +54,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
+    val downloads = slot("Download manager") { Downloads { change -> view.update { it.copy(offline = it.offline.copy(downloads = change(it.offline.downloads))) } } }
     val communication = slot("Conversation") { Communication(view) }
     val sound = slot("Sound") { SoundBox(context) }
     val engine = slot("Listening") { SpeechDetector(context.assets) }

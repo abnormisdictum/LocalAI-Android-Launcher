@@ -66,7 +66,7 @@ sealed interface Event {
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event
     data class Fetch(val offer: Offer) : Event
-    data object StopFetch : Event
+    data class StopFetch(val offer: Offer) : Event
     data object PickModel : Event
     data class Drop(val use: Use) : Event
     data class TryAgain(val module: String) : Event

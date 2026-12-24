@@ -22,7 +22,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ### Without the server
 
-The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there, and the phone answers only when you choose so: when the server is away, or always.
+The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. The phone answers only when you choose so: when the server is away, or always.
 
 | For | Tried with the launcher | Download |
 |---|---|---|
@@ -67,6 +67,7 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `drawing` | Every screen and theme |
 | `sound` | Microphone and speaker |
 | `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
+| `downloads` | The download manager: one download at a time, the others queue |
 | `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |

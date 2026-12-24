@@ -71,10 +71,13 @@ class ModelStoreTest {
         assertTrue(store.kept().isEmpty())
     }
 
-    @Test fun `a stopped download stays until another begins`() {
+    @Test fun `a stopped download stays for a week`() {
         val one = part("one")
         assertEquals("one", store.partOf("https://a.example/one").readText())
         part("two")
+        assertTrue(one.exists())
+        one.setLastModified(System.currentTimeMillis() - 8 * 24 * 60 * 60_000L)
+        part("three")
         assertFalse(one.exists())
     }
 
