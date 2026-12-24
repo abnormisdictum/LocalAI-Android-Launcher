@@ -3,7 +3,9 @@ package launcher.app
 import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -33,7 +35,13 @@ class AndroidPhone(private val context: Context) : Phone {
     /** What this edition asks Android for: some are built with less. */
     override val offered: Set<Access> by lazy {
         val declared = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
-        Access.entries.filter { declared.toList().containsAll(permissions(it)) }.toSet()
+        Access.entries.filter { declared.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
+    }
+
+    /** The part of the launcher that Android shows notifications to, if this edition has it. */
+    private val listener: ComponentName? by lazy {
+        context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SERVICES).services.orEmpty()
+            .find { it.permission == Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE }?.let { ComponentName(it.packageName, it.name) }
     }
 
     private val roles get() = context.getSystemService(RoleManager::class.java)
@@ -45,8 +53,11 @@ class AndroidPhone(private val context: Context) : Phone {
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
         if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
-        if (access == Access.BRIGHTNESS) ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        else ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
+        when (access) {
+            Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
+            else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
+        }
         return has(access)
     }
 
@@ -72,7 +83,15 @@ class AndroidPhone(private val context: Context) : Phone {
 
     private fun nameOf(file: Uri) = context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Model"
 
-    private fun has(access: Access) = if (access == Access.BRIGHTNESS) Settings.System.canWrite(context) else permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
+    private fun has(access: Access) = when (access) {
+        Access.BRIGHTNESS -> Settings.System.canWrite(context)
+        Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
+        else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
+    }
+
+    /** Android's own switch for reading notifications: before Android 11, in a list of all apps that can. */
+    private fun notificationPage() = if (Build.VERSION.SDK_INT < 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    else Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener?.flattenToString())
 
     private fun permissions(access: Access): List<String> = when (access) {
         Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
@@ -84,7 +103,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
-        Access.BRIGHTNESS -> emptyList()
+        Access.BRIGHTNESS, Access.NOTIFICATIONS -> emptyList()
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */

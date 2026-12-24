@@ -2,7 +2,6 @@ package launcher.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import launcher.contracts.Arriving
 import launcher.contracts.Offer
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
@@ -10,7 +9,7 @@ import launcher.contracts.Use
 import launcher.contracts.Offline
 import launcher.models.OFFERS
 
-/** Brings models to the phone when the person asks for them, and only then: the connection manager downloads, the store checks and keeps. */
+/** Brings models to the phone when the person asks for them, and only then: the download manager says whose turn it is, the connection manager downloads, the store checks and keeps. */
 class ModelKeeper(private val modules: Modules, private val phone: Phone) {
 
     /** Shows what is on the phone, and what can be had. */
@@ -21,19 +20,19 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
         show { it.copy(onServer = files) }
     }
 
-    suspend fun fetch(offer: Offer) {
+    suspend fun fetch(offer: Offer) = bring(offer) { onBytes ->
         if (phone.metered && !modules.settings.use { it.read() }.anyNetwork) throw Problem("There is no Wi-Fi now. You can allow downloads over mobile data on this page.")
-        arriving(offer.name) {
-            val part = modules.store.use { it.partOf(offer.link) }
-            val print = modules.connection.use { it.fetch(offer.link, part, offer.print) { bytes, whole -> show { shown -> shown.copy(arriving = Arriving(offer.name, bytes, whole)) } } }
-            modules.store.use { it.keep(part, offer.name, print) }
-        }
+        val part = modules.store.use { it.partOf(offer.link) }
+        val print = modules.connection.use { it.fetch(offer.link, part, offer.print, onBytes) }
+        modules.store.use { it.keep(part, offer.name, print) }
     }
+
+    fun stop(offer: Offer) = modules.downloads.use { it.stop(offer) }
 
     /** Takes in a file that the person picks on the phone. */
     suspend fun pick() {
         val file = phone.pickFile() ?: return
-        arriving(file.name) { modules.store.use { store -> store.keep(file.open().use(store::copy), file.name, "") } }
+        bring(Offer(file.name, "")) { modules.store.use { store -> store.keep(file.open().use(store::copy), file.name, "") } }
     }
 
     suspend fun drop(use: Use) {
@@ -41,13 +40,15 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
         look()
     }
 
-    private suspend fun arriving(name: String, work: suspend () -> Unit) {
-        try {
-            show { it.copy(arriving = Arriving(name)) }
-            withContext(Dispatchers.IO) { work() }
-        } finally {
-            show { it.copy(arriving = null) }
+    /** Has [work] done when its turn comes, and then shows the new model. */
+    private suspend fun bring(offer: Offer, work: suspend (onBytes: (Long, Long) -> Unit) -> Unit) = modules.downloads.use { downloads ->
+        downloads.bring(offer) { onBytes ->
+            withContext(Dispatchers.IO) { work(onBytes) }
+            ready(offer.name)
         }
+    }
+
+    private suspend fun ready(name: String) {
         look()
         if (modules.settings.use { it.read() }.phoneUse == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. Now choose when the phone may answer.") } }
     }

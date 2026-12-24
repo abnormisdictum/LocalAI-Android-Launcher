@@ -9,6 +9,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap.
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
+- **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
 - **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
@@ -21,7 +22,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ### Without the server
 
-The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there, and the phone answers only when you choose so: when the server is away, or always.
+The phone can listen, think and speak by itself, with models that you download in Settings, Without the server. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. The phone answers only when you choose so: when the server is away, or always.
 
 | For | Tried with the launcher | Download |
 |---|---|---|
@@ -33,7 +34,7 @@ Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: 
 
 ### Not there yet
 
-Notifications, changing or deleting appointments, changing contacts, answering calls, pressing Send in other apps, two-person translation.
+Changing or deleting appointments, changing contacts, answering calls, pressing Send in other apps, two-person translation.
 
 ## Security
 
@@ -44,12 +45,12 @@ Notifications, changing or deleting appointments, changing contacts, answering c
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - Fixed rules, not the AI model, decide what needs your yes. If those rules fail, nothing is done.
 - The wake word is heard by a small model on the phone. Until then, sound is neither kept nor sent, and it doesn't listen while the phone is locked.
-- Login codes in text messages are hidden before the model sees them.
+- Login codes in texts and notifications are hidden before the model sees them.
 - Everything the app needs is inside the APK. The build checks every library against `gradle/verification-metadata.xml`.
 
 ## Install
 
-Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts, so there is an edition without that, which can still send them. For texts and calls, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
+Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts or notifications, so there is an edition without both, which can still send texts. For texts, calls and notifications, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
 
 ## How it is built
 
@@ -66,11 +67,12 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `drawing` | Every screen and theme |
 | `sound` | Microphone and speaker |
 | `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
+| `downloads` | The download manager: one download at a time, the others queue |
 | `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |
 | `presence` | Stays running for the wake word, and knows whether the phone is in use |
-| `contacts`, `calls`, `texts`, `calendar`, `phonesettings` | One part of the phone each |
+| `contacts`, `calls`, `texts`, `notifications`, `calendar`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
 
 ```

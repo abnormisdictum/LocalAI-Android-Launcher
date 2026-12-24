@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import launcher.contracts.Arriving
+import launcher.contracts.Download
 import launcher.contracts.Event
 import launcher.contracts.Offer
 import launcher.contracts.Page
@@ -31,17 +31,18 @@ internal fun OfflinePage(view: View, on: (Event) -> Unit) = PageOf("Without the 
     val offline = view.offline
     Words("With models on this phone, it can listen, think and speak by itself. It is slower than your server and makes more mistakes.")
     if (view.notice.isNotEmpty()) Text(view.notice, style = Type.body, color = LocalPalette.current.accent)
-    offline.arriving?.let { ArrivingRow(it) { on(Event.StopFetch) } }
+    if (offline.downloads.isNotEmpty()) Title("Downloads")
+    offline.downloads.forEach { DownloadRow(it, on) }
     Title("When the phone answers")
     WHEN.forEach { (use, words) -> ChoiceRow(words.first, words.second, use == choices.phoneUse) { on(Event.Choose(choices.copy(phoneUse = use))) } }
     USES.forEach { (use, title) ->
         Title(title)
         offline.kept.find { it.use == use }?.let { kept -> SettingRow(kept.name, "On this phone, ${size(kept.bytes)}", {}) { WideButton("Remove") { on(Event.Drop(use)) } } }
-        offline.offers.filter { it.use == use && offline.kept.none { kept -> kept.name == it.name } }.forEach { OfferRow(it, on) }
+        offline.offers.filter { it.use == use && offline.kept.none { kept -> kept.name == it.name } }.forEach { OfferRow(it, offline.downloads, on) }
     }
     Title("From elsewhere")
     if (offline.onServer.isEmpty()) Words("Put model files into a folder named Models in your files on the server, and they show here.")
-    offline.onServer.forEach { OfferRow(it.copy(about = "On your server"), on) }
+    offline.onServer.forEach { OfferRow(it.copy(about = "On your server"), offline.downloads, on) }
     SettingRow("Pick a file on this phone", ".gguf for thinking, .tar.bz2 for listening and the voice", { on(Event.PickModel) })
     LinkForm(on)
     SwitchRow("Download over mobile data", "Otherwise only on Wi-Fi", choices.anyNetwork) { on(Event.Choose(choices.copy(anyNetwork = it))) }
@@ -54,17 +55,38 @@ private fun Title(text: String) = Text(text, Modifier.semantics { heading() }, s
 @Composable
 private fun size(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
+/** One tap adds it to the [downloads]; there it can be stopped. */
 @Composable
-private fun OfferRow(offer: Offer, on: (Event) -> Unit) =
-    SettingRow(offer.name, listOf(offer.about, if (offer.bytes > 0) size(offer.bytes) else "").filter(String::isNotEmpty).joinToString(", "), { on(Event.Fetch(offer)) }) { Text("Download", style = Type.button, color = LocalPalette.current.accent) }
+private fun OfferRow(offer: Offer, downloads: List<Download>, on: (Event) -> Unit) {
+    val added = downloads.any { it.offer.id == offer.id }
+    SettingRow(offer.name, listOf(offer.about, if (offer.bytes > 0) size(offer.bytes) else "").filter(String::isNotEmpty).joinToString(", "), { if (!added) on(Event.Fetch(offer)) }) { Link(if (added) "Added" else "Download", !added) }
+}
 
 @Composable
-private fun ArrivingRow(arriving: Arriving, onStop: () -> Unit) {
-    val far = if (arriving.whole > 0) arriving.bytes.toFloat() / arriving.whole else 0f
-    val words = when { arriving.bytes == 0L -> "Starting"; far >= 1f -> "Checking and unpacking"; else -> size(arriving.bytes) + if (arriving.whole > 0) " of ${size(arriving.whole)}" else "" }
-    SettingRow(arriving.name, words, onStop) { Text("Stop", style = Type.button, color = LocalPalette.current.accent) }
-    LinearProgressIndicator({ far }, Modifier.fillMaxWidth(), color = LocalPalette.current.accent, trackColor = LocalPalette.current.line)
+private fun DownloadRow(download: Download, on: (Event) -> Unit) {
+    val offer = download.offer
+    if (download.problem.isNotEmpty()) {
+        SettingRow(offer.name, download.problem, { on(Event.StopFetch(offer)) }) { Link("Remove") }
+        if (offer.link.isNotEmpty()) WideButton("Try ${offer.name} again", Modifier.fillMaxWidth()) { on(Event.Fetch(offer)) }
+        return
+    }
+    SettingRow(offer.name, progress(download), { on(Event.StopFetch(offer)) }) { Link("Stop") }
+    if (download.started) LinearProgressIndicator({ share(download) }, Modifier.fillMaxWidth(), color = LocalPalette.current.accent, trackColor = LocalPalette.current.line)
 }
+
+@Composable
+private fun Link(text: String, strong: Boolean = true) = Text(text, style = Type.button, color = if (strong) LocalPalette.current.accent else LocalPalette.current.soft)
+
+@Composable
+private fun progress(download: Download): String = when {
+    !download.started -> "Waiting for its turn"
+    download.bytes == 0L -> "Starting"
+    share(download) >= 1f -> "Checking and unpacking"
+    else -> size(download.bytes) + if (download.whole > 0) " of ${size(download.whole)}" else ""
+}
+
+/** How much of [download] is here, from 0 to 1. */
+private fun share(download: Download) = if (download.whole > 0) download.bytes.toFloat() / download.whole else 0f
 
 /** A model from any address the person knows, with its fingerprint when they have it. */
 @Composable

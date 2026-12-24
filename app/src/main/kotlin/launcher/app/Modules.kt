@@ -23,11 +23,13 @@ import launcher.contracts.View
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
+import launcher.downloads.Downloads
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
 import launcher.memory.Memory
 import launcher.models.ModelStore
+import launcher.notifications.Notifications
 import launcher.phonesettings.PhoneSettings
 import launcher.presence.Presence
 import launcher.router.DataRouter
@@ -52,6 +54,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
+    val downloads = slot("Download manager") { Downloads { change -> view.update { it.copy(offline = it.offline.copy(downloads = change(it.offline.downloads))) } } }
     val communication = slot("Conversation") { Communication(view) }
     val sound = slot("Sound") { SoundBox(context) }
     val engine = slot("Listening") { SpeechDetector(context.assets) }
@@ -66,6 +69,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }
+    val notifications = slot("Notifications") { Notifications(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }

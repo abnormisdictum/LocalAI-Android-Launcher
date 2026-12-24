@@ -2,6 +2,7 @@ package launcher.security
 
 import java.time.LocalDateTime
 import launcher.contracts.Action
+import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Person
@@ -21,7 +22,7 @@ class SecurityTest {
     }
 
     @Test fun `always asks before reaching someone or keeping something`() {
-        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
+        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
     }
 
     @Test fun `does nothing on a locked phone`() {
@@ -31,12 +32,14 @@ class SecurityTest {
     @Test fun `asks before anything leaves after reading other people's words`() {
         assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), readPrivate = true))
         assertEquals(Verdict.Go, check(Action.Torch(true), readPrivate = true))
+        assertTrue(security.readsPrivate(Action.ReadNotifications()))
     }
 
     @Test fun `hides login codes`() {
         mapOf(
             "Your code is 482913." to "Your code is [code hidden].",
             "G-482913 is your Google verification code" to "[code hidden] is your Google verification code",
+            "Messages, Bank, 5 minutes ago: Tu código es 482913" to "Messages, Bank, 5 minutes ago: Tu código es [code hidden]",
             "Login code: 482 913" to "Login code: [code hidden]",
             "Use A7K9Q2 as your one-time password" to "Use [code hidden] as your one-time password",
         ).forEach { (text, hidden) -> assertEquals(hidden, security.hideCodes(text)) }

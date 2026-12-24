@@ -2,6 +2,7 @@ package launcher.catalogue
 
 import java.time.LocalDate
 import launcher.contracts.Action
+import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Days
@@ -72,6 +73,15 @@ class CatalogueTest {
         said(Action.ReadCalendar(Days(today.plusDays(1))), "What's on tomorrow?", "what do I have tomorrow", "show me my calendar for tomorrow", "Am I free on Friday?")
         said(Action.ReadCalendar(Days(today, today.plusDays(3))), "What's on this week?")
         said(null, "what's on TV tonight", "what's on tomorrow and who is coming", "what do I have to pay")
+    }
+
+    @Test fun `understands notifications`() {
+        said(Action.ReadNotifications(), "Read my notifications", "Do I have any new notifications?", "what are my notifications", "Any notifications?")
+        said(Action.ReadNotifications("WhatsApp"), "Show me my notifications from WhatsApp")
+        said(Action.ClearNotifications(), "Clear all my notifications", "dismiss notifications")
+        said(Action.Reply(Alert("Anna"), "On my way"), "Reply to Anna: on my way", "reply to Anna that on my way", "Reply to Anna with on my way")
+        said(Action.Reply(Alert("Anna"), "On my way", "Spanish"), "Reply to Anna in Spanish: on my way")
+        said(null, "read my notifications and call Dad", "turn off notifications", "what is a notification")
     }
 
     @Test fun `reads days as people say them`() {

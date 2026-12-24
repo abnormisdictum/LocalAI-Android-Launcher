@@ -47,9 +47,6 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Waiting for the wake word, whenever that may be. */
     private var waiting: Job? = null
 
-    /** The model being downloaded or taken in. There is one at a time too. */
-    private var fetching: Job? = null
-
     /** Starts every module that has work to do from the beginning. Each on its own: one that fails doesn't stop the others. */
     fun start() {
         run { upkeep.loadChoices(); if (!view.value.choices.setUp) go(Page.SETUP) }
@@ -100,9 +97,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Allow -> run { allow(event.access) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }
-            is Event.Fetch -> fetch { keeper.fetch(event.offer) }
-            Event.StopFetch -> run { fetching?.cancelAndJoin() }
-            Event.PickModel -> fetch { keeper.pick() }
+            is Event.Fetch -> run { notice(""); keeper.fetch(event.offer) }
+            is Event.StopFetch -> run { keeper.stop(event.offer) }
+            Event.PickModel -> run { notice(""); keeper.pick() }
             is Event.Drop -> run { keeper.drop(event.use) }
             is Event.TryAgain -> run { modules.tryAgain(event.module); start() }
         }
@@ -191,11 +188,6 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment") }
             try { work() } finally { view.update { it.copy(doing = "", writing = "") } }
         }
-    }
-
-    private fun fetch(work: suspend () -> Unit) {
-        notice("")
-        if (fetching?.isActive == true) notice("Another model is still on its way.") else fetching = run(work)
     }
 
     /** Opens [app] straight away: tapping an icon needs no AI, voice, server or security check. */

@@ -2,6 +2,7 @@ package launcher.catalogue
 
 import java.time.LocalDate
 import launcher.contracts.Action
+import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Person
@@ -37,7 +38,10 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         Offer(Tool("search_web", "Open a web search in the user's browser. You don't see the results.", mapOf("words" to "What to search for"))) { Action.SearchWeb(need(it, "words")) },
         Offer(Tool("search_knowledge", "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "What to look for"))) { Action.SearchKnowledge(need(it, "words")) },
         Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "The text", "language" to "The language to translate into, in English"))) { Action.Translate(need(it, "text"), need(it, "language")) },
-        Offer(Tool("read_messages", "Read the latest text messages.", mapOf("person" to "Only those from this person"), setOf("person"))) { Action.ReadTexts(it["person"].orEmpty()) },
+        Offer(Tool("read_messages", "Read the latest text messages (SMS).", mapOf("person" to "Only those from this person"), setOf("person"))) { Action.ReadTexts(it["person"].orEmpty()) },
+        Offer(Tool("read_notifications", "Read what came in from all apps, such as WhatsApp and mail.")) { Action.ReadNotifications() },
+        Offer(Tool("clear_notifications", "Clear all notifications that wait on the phone.")) { Action.ClearNotifications() },
+        Offer(Tool("reply_to_notification", "Reply to a message that read_notifications showed. The user is asked first.", mapOf("person" to "Who wrote it", "message" to "The exact words to send, in the user's language", "language" to "Only when the user wants it sent in another language: that language, in English"), setOf("language"))) { Action.Reply(Alert(need(it, "person")), need(it, "message"), language(it)) },
         Offer(Tool("missed_calls", "List the calls the user missed lately.")) { Action.MissedCalls },
         Offer(Tool("read_calendar", "See what is in the user's calendar.", mapOf("days" to "Such as today, tomorrow, friday, this week, next week or 2026-12-27"))) { Action.ReadCalendar(days(need(it, "days"), today()) ?: throw Problem("days must look like tomorrow, this week or 2026-12-27.")) },
         Offer(
@@ -60,10 +64,11 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     fun action(call: ToolCall): Action = (offers.find { it.tool.name == call.tool } ?: throw Problem("There is no tool ${call.tool}.")).action(call.values)
 
     private fun message(values: Map<String, String>): Action {
-        val language = values["language"].orEmpty().trim().takeUnless { it.equals("English", ignoreCase = true) }.orEmpty()
-        return if (values["app"].equals("whatsapp", ignoreCase = true)) Action.WriteWhatsApp(person(values), need(values, "message"), language)
-        else Action.SendText(person(values), need(values, "message"), language)
+        return if (values["app"].equals("whatsapp", ignoreCase = true)) Action.WriteWhatsApp(person(values), need(values, "message"), language(values))
+        else Action.SendText(person(values), need(values, "message"), language(values))
     }
+
+    private fun language(values: Map<String, String>) = values["language"].orEmpty().trim().takeUnless { it.equals("English", ignoreCase = true) }.orEmpty()
 
     /** A bare number is in seconds. */
     private fun length(values: Map<String, String>) = need(values, "length").let { seconds(it) ?: it.toIntOrNull() }?.takeIf { it in 1..86_400 } ?: throw Problem("length must look like 12 minutes.")
@@ -101,7 +106,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     private fun shortcut(id: String) = shortcuts().find { idOf(it) == id } ?: throw Problem("There is no app action $id. Use find_app_actions first.")
 
     private companion object {
-        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "phone_setting", "read_calendar", "add_to_calendar")
+        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "read_notifications", "phone_setting", "read_calendar", "add_to_calendar")
     }
 }
 

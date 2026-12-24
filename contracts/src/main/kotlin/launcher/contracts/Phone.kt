@@ -43,6 +43,11 @@ sealed interface Action {
     data class Remember(val note: String) : Action
     data class ReadTexts(val from: String = "") : Action
     data object MissedCalls : Action
+    data class ReadNotifications(val from: String = "") : Action
+    data class ClearNotifications(val from: String = "") : Action
+
+    /** Answers a message through the reply box of its notification. The texts are as in [SendText]. */
+    data class Reply(val to: Alert, val text: String, val language: String = "", val original: String = "") : Action
     data class ReadCalendar(val days: Days) : Action
 
     /** [calendar] is the one it goes to, once that is known. */
@@ -61,4 +66,4 @@ sealed interface Verdict {
 }
 
 /** The access Android asks the person about, for one feature each. */
-enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY, CALENDAR }
+enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY, CALENDAR, NOTIFICATIONS }

@@ -21,10 +21,10 @@ class ModelStore(private val folder: File) {
         File(folder, use.name).deleteRecursively()
     }
 
-    /** Where the download of [link] goes. It stays there when the download stops halfway; what is left of any other one goes. */
+    /** Where the download of [link] goes. It stays there for a week when the download stops halfway, so that it can go on from there. */
     fun partOf(link: String): File {
         val part = File(folder.apply(File::mkdirs), "part-" + hex(MessageDigest.getInstance("SHA-256").digest(link.toByteArray())).take(16))
-        folder.listFiles()?.filter { it.name.startsWith("part-") && it != part }?.forEach(File::delete)
+        folder.listFiles()?.filter { it.name.startsWith("part-") && it != part && System.currentTimeMillis() - it.lastModified() > WEEK_MS }?.forEach(File::delete)
         return part
     }
 
@@ -59,6 +59,10 @@ class ModelStore(private val folder: File) {
 
     /** Letters, digits and dots only, so that a name can't lead to another folder. */
     private fun safe(name: String) = name.removeSuffix(".tar.bz2").removeSuffix(".gguf").replace(Regex("[^A-Za-z0-9._ -]"), "_").trim('.', ' ').take(80).ifEmpty { "Model" }
+
+    private companion object {
+        const val WEEK_MS = 7 * 24 * 60 * 60_000L
+    }
 
     private enum class Kind { GGUF, ARCHIVE }
 

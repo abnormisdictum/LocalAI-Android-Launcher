@@ -29,6 +29,7 @@ import java.io.InputStream
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
+import launcher.contracts.Download
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Event
 import launcher.contracts.Line
@@ -245,6 +246,27 @@ class LauncherTest {
         assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
     }
 
+    @Test fun `reads notifications without login codes, and replies after a yes`() {
+        val others = FakeNotifications(app as Application)
+        others.arrives("Bank", "Your login code is 482913")
+        others.arrives("Anna", "Are you coming?", canReply = true)
+        others.arrives("Music", "Now playing", ongoing = true)
+        open()
+        type("Read my notifications")
+        waitFor("both") { view.lines.lastOrNull()?.let { !it.mine && "Bank" in it.text && "Anna" in it.text && "Are you coming?" in it.text } == true }
+        assertTrue("[code hidden]" in view.lines.last().text)
+        assertFalse("482913" in view.lines.last().text)
+        assertFalse("Music" in view.lines.last().text)
+        type("Reply to Anna: on my way")
+        asked("Reply to Anna?")
+        assertEquals(emptyList<String>(), others.replies)
+        picture("reply")
+        type("send it")
+        waitFor("the reply") { others.replies == listOf("On my way") }
+        type("Clear my notifications from Anna")
+        waitFor("only hers gone") { others.left == 2 }
+    }
+
     @Test fun `asks which one and then for a yes before it calls`() {
         open()
         type("Call Sam")
@@ -382,7 +404,7 @@ class LauncherTest {
         assertTrue(fake.asked.none { "content" in it.first })
         picture("offline")
         rule.onNodeWithText("Tiny.gguf").performScrollTo().performClick()
-        waitFor("the model") { view.offline.kept.map { it.name } == listOf("Tiny") && view.offline.arriving == null }
+        waitFor("the model") { view.offline.kept.map { it.name } == listOf("Tiny") && view.offline.downloads.isEmpty() }
         assertTrue("ready" in view.notice)
         rule.onNodeWithText("When the server is away").performScrollTo().performClick()
         waitFor("the choice") { view.choices.phoneUse == PhoneUse.WHEN_AWAY }
@@ -391,11 +413,26 @@ class LauncherTest {
         waitFor("nothing left") { view.offline.kept.isEmpty() }
     }
 
+    @Test fun `several downloads queue up, and one that fails doesn't stop the next`() {
+        choices = choices.copy(anyNetwork = true)
+        fake.answers["GET /tiny"] = "GGUF model"
+        open()
+        app.orchestrator.on(Event.Go(Page.OFFLINE))
+        listOf("missing", "tiny").forEach { app.orchestrator.on(Event.Fetch(Offer(it, fake.address + "/" + it))) }
+        waitFor("the second one") { view.offline.kept.map { it.name } == listOf("tiny") && view.offline.downloads.size == 1 }
+        assertEquals("missing", view.offline.downloads.single().offer.name)
+        app.view.value = view.run { copy(offline = offline.copy(downloads = offline.downloads + Download(Offer("Qwen3 1.7B", "a"), true, 400_000_000, 1_107_409_472) + Download(Offer("Supertonic 2", "b")))) }
+        picture("downloads")
+        app.view.value = view.run { copy(offline = offline.copy(downloads = offline.downloads.take(1))) }
+        app.orchestrator.on(Event.StopFetch(view.offline.downloads.single().offer))
+        waitFor("an empty list") { view.offline.downloads.isEmpty() }
+    }
+
     @Test fun `large downloads wait for Wi-Fi unless the person allows more`() {
         open()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_MOBILE, 0, true, NetworkInfo.State.CONNECTED))
         app.orchestrator.on(Event.Fetch(Offer("Big", fake.address + "/big")))
-        waitFor("the reason") { "Wi-Fi" in view.notice }
+        waitFor("the reason") { "Wi-Fi" in view.offline.downloads.singleOrNull()?.problem.orEmpty() }
         assertTrue(fake.asked.none { it.first == "GET /big" })
     }
 
