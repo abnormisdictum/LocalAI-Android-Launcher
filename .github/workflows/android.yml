@@ -1,4 +1,5 @@
-# Every pull request and every change to main: test, lint, and build both editions of the APK.
+# Every pull request and every change to main: test, lint, and build the APK. Pull requests skip the edition
+# that reads texts, because Play Protect blocks it and it takes another two minutes.
 # A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) does the same,
 # and then attaches the signed APKs to that tag's GitHub Release.
 #
@@ -43,7 +44,7 @@ jobs:
       - name: Test and lint
         run: ./gradlew --no-daemon checkRules test lintRelease
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-p3p82g' # only to measure
+        if: github.ref == 'refs/heads/main'
         with:
           path: ${{ env.CACHED }}
           key: ${{ github.job }}-${{ github.sha }}
@@ -68,15 +69,16 @@ jobs:
             refs/tags/v*) echo "VERSION=${GITHUB_REF_NAME#v}" ;;
             *) echo "VERSION=test-$GITHUB_RUN_NUMBER" ;;
           esac >> "$GITHUB_ENV"
-      - name: Build both editions
+      - name: Build the editions
         # The run number is the version code, so a newer build always installs over an older one.
+        # The check job does the linting.
         run: |
           build() {
-            ./gradlew --no-daemon :app:assembleRelease -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" "${@:2}"
+            ./gradlew --no-daemon :app:assembleRelease -x :app:lintVitalRelease -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" "${@:2}"
             mv app/build/outputs/apk/release/app-release.apk "$1"
           }
           build "LocalAI-Launcher-$VERSION.apk" -PwithoutReadingTexts
-          build "LocalAI-Launcher-$VERSION-reads-texts.apk"
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then build "LocalAI-Launcher-$VERSION-reads-texts.apk"; fi
           ccache --show-stats
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,7 +87,7 @@ jobs:
           compression-level: 0
           retention-days: 1
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-p3p82g' # only to measure
+        if: github.ref == 'refs/heads/main'
         with:
           path: ${{ env.CACHED }}
           key: ${{ github.job }}-${{ github.sha }}
@@ -124,8 +126,8 @@ jobs:
       - name: Find the APKs
         id: apk
         run: |
-          echo "full=$(ls *-reads-texts.apk)" >> "$GITHUB_OUTPUT"
-          echo "standard=$(ls *.apk | grep -v reads-texts)" >> "$GITHUB_OUTPUT"
+          echo "standard=$(ls | grep -v reads-texts)" >> "$GITHUB_OUTPUT"
+          echo "full=$(ls | grep reads-texts || true)" >> "$GITHUB_OUTPUT"
       # Not zipped, so that a phone can download and open them directly.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -133,6 +135,7 @@ jobs:
           archive: false
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.apk.outputs.full != ''
         with:
           path: ${{ steps.apk.outputs.full }}
           archive: false

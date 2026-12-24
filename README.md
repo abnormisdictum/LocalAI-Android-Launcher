@@ -83,7 +83,7 @@ After changing a library's version, run the same tasks once with `--write-verifi
 
 ### On GitHub
 
-Every pull request and every change to `main` is tested and linted, and both editions are built. The APKs are at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. A tag such as `v0.1.0` also publishes them as a release: `LocalAI-Launcher-0.1.0.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-reads-texts.apk`.
+Every pull request and every change to `main` is tested and linted, and the APK is built. It is at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. Changes to `main` also build the edition that reads texts. A tag such as `v0.1.0` publishes both as a release: `LocalAI-Launcher-0.1.0.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-reads-texts.apk`.
 
 Releases need a signing key, in the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them, test builds still work, but each has a key of its own and can't update the one before. Make a key once, and keep a copy: without it, no later version can update the app.
 
