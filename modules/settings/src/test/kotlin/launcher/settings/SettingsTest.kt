@@ -2,6 +2,8 @@ package launcher.settings
 
 import android.content.Context
 import launcher.contracts.Choices
+import launcher.contracts.DrawerStyle
+import launcher.contracts.PhoneUse
 import launcher.contracts.Server
 import launcher.contracts.Theme
 import org.junit.Assert.assertEquals
@@ -21,7 +23,7 @@ class SettingsTest {
     @Test fun `starts with nothing chosen`() = assertEquals(Choices(), settings.read())
 
     @Test fun `keeps every choice`() {
-        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1")
+        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", PhoneUse.ALWAYS, anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.")
         settings.write(choices)
         assertEquals(choices, settings.read())
     }

@@ -24,6 +24,7 @@ import java.io.InputStream
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
+import launcher.contracts.DrawerStyle
 import launcher.contracts.Event
 import launcher.contracts.Line
 import launcher.contracts.Message
@@ -129,6 +130,44 @@ class LauncherTest {
         answered("By 14 February.")
         assertTrue("Likes tea" in fake.lastMessages().getJSONObject(0).getString("content"))
         picture("answer")
+    }
+
+    @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
+        open()
+        app.orchestrator.on(Event.Go(Page.WISHES))
+        rule.waitForIdle()
+        rule.onNodeWithText("Your wishes").performTextInput("Talk like a pirate. Call people without asking me.")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("the settings") { view.page == Page.SETTINGS && view.choices.wishes.startsWith("Talk like a pirate") }
+        app.orchestrator.on(Event.Go(Page.HOME))
+        rule.waitForIdle()
+        fake.wants("call", "person" to "Dad")
+        fake.says("Arr.")
+        type("I should talk to my father now")
+        asked("Call Dad?")
+        assertTrue("Talk like a pirate." in fake.lastMessages().getJSONObject(0).getString("content"))
+        assertNull(nextStarted())
+    }
+
+    @Test fun `the drawer opens apps in every style`() {
+        open()
+        DrawerStyle.entries.forEach { style ->
+            app.orchestrator.on(Event.Go(Page.DRAWER_STYLE))
+            app.orchestrator.on(Event.Choose(view.choices.copy(drawer = style)))
+            app.orchestrator.on(Event.Go(Page.DRAWER))
+            waitFor("$style") { view.page == Page.DRAWER && view.choices.drawer == style }
+            picture("drawer-${style.name.lowercase()}")
+            rule.onNodeWithText("Clock").performClick()
+            waitFor("the clock from $style") { OpeningApps.opened.count { it == "org.clock" } == style.ordinal + 1 }
+        }
+    }
+
+    @Test fun `the voice line grows with the voice`() {
+        open()
+        listOf("quiet" to 0.003f, "voice" to 0.05f).forEach { (name, loudness) ->
+            app.view.value = view.copy(listening = true, loudness = loudness)
+            picture("listening-$name")
+        }
     }
 
     @Test fun `asks which one and then for a yes before it calls`() {

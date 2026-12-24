@@ -3,6 +3,7 @@ package launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Choices
+import launcher.contracts.DrawerStyle
 import launcher.contracts.PhoneUse
 import launcher.contracts.Server
 import launcher.contracts.Theme
@@ -26,6 +27,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         projectId = text("projectId"),
         phoneUse = PhoneUse.entries.find { it.name == text("phoneUse") } ?: PhoneUse.NEVER,
         anyNetwork = store.getBoolean("anyNetwork", false),
+        drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
+        wishes = text("wishes"),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -44,6 +47,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("projectId", choices.projectId)
         putString("phoneUse", choices.phoneUse.name)
         putBoolean("anyNetwork", choices.anyNetwork)
+        putString("drawer", choices.drawer.name)
+        putString("wishes", choices.wishes)
         apply()
     }
 

@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, CONNECTIONS, OFFLINE, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, CONNECTIONS, OFFLINE, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
