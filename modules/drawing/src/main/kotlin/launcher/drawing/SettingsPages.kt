@@ -57,7 +57,7 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
-    SettingRow("Without the server", "Models on this phone, for when it is away", { on(Event.Go(Page.OFFLINE)) })
+    SettingRow("Server or phone", "Who does the thinking, the listening and the voice", { on(Event.Go(Page.OFFLINE)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
@@ -98,7 +98,8 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Talking", { 
     SwitchRow("Keep the conversation going", "Listens again after each spoken answer, until you say nothing", choices.keepListening) { on(Event.Choose(choices.copy(keepListening = it))) }
     PauseChoice(choices.pause) { on(Event.Choose(choices.copy(pause = it))) }
     if (view.check.problem.isNotEmpty()) Text(view.check.problem, style = Type.body, color = LocalPalette.current.accent)
-    ModelChoice("Answers", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
+    Words("These models are on your server. To use this phone's instead, go to Settings, Server or phone.")
+    ModelChoice("Thinking", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
     ModelChoice("Listening", Use.HEAR, view.check.models, choices.hearModel) { on(Event.Choose(choices.copy(hearModel = it))) }
     ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = ""))) }
     VoiceName(choices, on)

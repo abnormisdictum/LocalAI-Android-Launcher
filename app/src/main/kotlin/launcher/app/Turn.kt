@@ -53,7 +53,7 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean): String {
-        upkeep.needModels()
+        upkeep.needModel(Use.CHAT)
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
             val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> showWho(mind); mind.answer(prompt(mind) + steps, tools(mind), ::showWriting) } }

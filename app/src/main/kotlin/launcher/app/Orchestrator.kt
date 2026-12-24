@@ -36,7 +36,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
     private val keeper = ModelKeeper(modules, phone)
-    private val voice = Voice(modules, phone, scope, upkeep::needModels)
+    private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, Doer(modules, phone, consent, upkeep), upkeep)
@@ -128,7 +128,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The microphone button: an answer while a question waits, a new request otherwise. */
     private suspend fun speak() {
         when {
-            view.value.card == null -> ask { upkeep.needModels(); talk(voice.listen()) }
+            view.value.card == null -> ask { upkeep.needModel(Use.HEAR); talk(voice.listen()) }
             view.value.choices.tapOnly -> notice("You chose to say yes by tap only.")
             !view.value.listening && !consent.listen() -> notice("Please say yes or no, or tap.")
         }

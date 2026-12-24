@@ -38,6 +38,11 @@ class DataRouterTest {
         assertThrows(Problem::class.java) { router(away, choice = PhoneUse.NEVER).hear() }
     }
 
+    @Test fun `each use has its own choice`() {
+        val router = DataRouter(Fixed { "server" }, { phone }) { if (it == Use.HEAR) PhoneUse.ALWAYS else PhoneUse.NEVER }
+        assertEquals(listOf("server", "phone", "server"), Use.entries.map { router.hear(it) })
+    }
+
     @Test fun `says so when the phone has no models`() {
         assertThrows(Problem::class.java) { router(away, phone = null).hear() }
     }

@@ -52,7 +52,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     }
 
     private suspend fun translate(text: String, language: String): String {
-        upkeep.needModels()
+        upkeep.needModel(Use.CHAT)
         val request = modules.translator.use { it.request(text, language) }
         val reply = modules.router.use { router -> router.ask(Use.CHAT) { it.answer(request, emptyList()) } }
         return modules.translator.use { it.read(text, reply) }

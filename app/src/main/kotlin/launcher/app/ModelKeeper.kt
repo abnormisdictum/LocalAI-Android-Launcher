@@ -54,16 +54,16 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
     }
 
     /** Has [work] done when its turn comes, and then shows the new model. */
-    private suspend fun bring(offer: Offer, work: suspend (onBytes: (Long, Long) -> Unit) -> Unit) = modules.downloads.use { downloads ->
+    private suspend fun bring(offer: Offer, work: suspend (onBytes: (Long, Long) -> Unit) -> Use) = modules.downloads.use { downloads ->
         downloads.bring(offer) { onBytes ->
-            withContext(Dispatchers.IO) { work(onBytes) }
-            ready(offer.name)
+            val use = withContext(Dispatchers.IO) { work(onBytes) }
+            ready(offer.name, use)
         }
     }
 
-    private suspend fun ready(name: String) {
+    private suspend fun ready(name: String, use: Use) {
         look()
-        if (modules.settings.use { it.read() }.phoneUse == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. Now choose when the phone may answer.") } }
+        if (modules.settings.use { it.read() }.phoneUse[use] == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” above it.") } }
     }
 
     private fun show(change: (Offline) -> Offline) = modules.communication.use { talk -> talk.show { it.copy(offline = change(it.offline)) } }

@@ -24,19 +24,18 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Use
 import launcher.contracts.View
 
-/** Everything about working without the server: when, with which models, and where to get them. */
+/** Who thinks, listens and speaks, the server or this phone, each on its own; and the models for the phone. */
 @Composable
-internal fun OfflinePage(view: View, on: (Event) -> Unit) = PageOf("Without the server", { on(Event.Go(Page.SETTINGS)) }) {
+internal fun OfflinePage(view: View, on: (Event) -> Unit) = PageOf("Server or phone", { on(Event.Go(Page.SETTINGS)) }) {
     val choices = view.choices
     val offline = view.offline
-    Words("With models on this phone, it can listen, think and speak by itself. It is slower than your server and makes more mistakes.")
+    Words("With models on this phone, it can think, listen and speak without your server. It is slower than your server and makes more mistakes.")
     if (view.notice.isNotEmpty()) Text(view.notice, style = Type.body, color = LocalPalette.current.accent)
     if (offline.downloads.isNotEmpty()) Title("Downloads")
     offline.downloads.forEach { DownloadRow(it, on) }
-    Title("When the phone answers")
-    WHEN.forEach { (use, words) -> ChoiceRow(words.first, words.second, use == choices.phoneUse) { on(Event.Choose(choices.copy(phoneUse = use))) } }
     USES.forEach { (use, title) ->
         Title(title)
+        PhoneUseChoice(choices.phoneUse.getValue(use), offline.kept.any { it.use == use }) { on(Event.Choose(choices.copy(phoneUse = choices.phoneUse + (use to it)))) }
         offline.kept.find { it.use == use }?.let { kept -> SettingRow(kept.name, "On this phone, ${size(kept.bytes)}", {}) { WideButton("Remove") { on(Event.Drop(use)) } } }
         offline.offers.filter { it.use == use && offline.kept.none { kept -> kept.name == it.name } }.forEach { OfferRow(it, offline.downloads, on) }
     }
@@ -47,6 +46,13 @@ internal fun OfflinePage(view: View, on: (Event) -> Unit) = PageOf("Without the 
     LinkForm(on)
     SwitchRow("Download over mobile data", "Otherwise only on Wi-Fi", choices.anyNetwork) { on(Event.Choose(choices.copy(anyNetwork = it))) }
     Words("${size(offline.free)} free on this phone. Nothing is downloaded until you ask for it here.")
+}
+
+/** Without a model on the phone the server does it, whatever is [chosen]; then it says so. */
+@Composable
+private fun PhoneUseChoice(chosen: PhoneUse, hasModel: Boolean, onChoose: (PhoneUse) -> Unit) {
+    WHO.forEach { (use, words) -> ChoiceRow(words.first, words.second, use == chosen) { onChoose(use) } }
+    if (chosen != PhoneUse.NEVER && !hasModel) Text("There is no model for this on your phone yet, so your server does it. Download one here.", style = Type.body, color = LocalPalette.current.accent)
 }
 
 @Composable
@@ -99,9 +105,9 @@ private fun LinkForm(on: (Event) -> Unit) {
     if (link.isNotEmpty()) WideButton("Download from this link", Modifier.fillMaxWidth(), strong = true) { on(Event.Fetch(Offer(link.substringBefore('?').substringAfterLast('/').ifEmpty { "Model" }, link, print = print))) }
 }
 
-private val WHEN = listOf(
-    PhoneUse.NEVER to ("Never" to "Only your server answers"),
-    PhoneUse.WHEN_AWAY to ("When the server is away" to "Your server first, then this phone"),
-    PhoneUse.ALWAYS to ("Always" to "Your words stay on this phone where it has a model"),
+private val WHO = listOf(
+    PhoneUse.NEVER to ("Server" to "Only your server does it"),
+    PhoneUse.WHEN_AWAY to ("Server, then phone" to "This phone steps in when the server is away"),
+    PhoneUse.ALWAYS to ("This phone" to "Your server isn't asked"),
 )
 private val USES = listOf(Use.CHAT to "Thinking", Use.HEAR to "Listening", Use.SPEAK to "Voice")
