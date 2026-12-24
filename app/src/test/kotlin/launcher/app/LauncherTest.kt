@@ -1,9 +1,14 @@
 package launcher.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
@@ -41,6 +46,7 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Page
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Wake
 import launcher.backend.Models
 import launcher.backend.ServerMind
 import launcher.router.DataRouter
@@ -61,6 +67,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
 @RunWith(RobolectricTestRunner::class)
@@ -168,6 +175,55 @@ class LauncherTest {
             app.view.value = view.copy(listening = true, loudness = loudness)
             picture("listening-$name")
         }
+    }
+
+    private fun offerWidget() {
+        shadowOf(AppWidgetManager.getInstance(app)).run {
+            addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(app, "app.locallauncher.Agenda"); label = "Agenda"; initialLayout = android.R.layout.simple_list_item_1; minHeight = 400; widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN; ReflectionHelpers.setField(this, "providerInfo", ActivityInfo().apply { nonLocalizedLabel = "Agenda"; applicationInfo = app.applicationInfo }) })
+        }
+    }
+
+    @Test fun `puts a widget on the home screen and takes it off`() {
+        offerWidget()
+        shadowOf(AppWidgetManager.getInstance(app)).setAllowedToBindAppWidgets(true)
+        open()
+        app.orchestrator.on(Event.Go(Page.ADD_WIDGET))
+        waitFor("the offers") { view.widgetOffers.isNotEmpty() }
+        rule.onNodeWithText("Agenda").performClick()
+        waitFor("the widget") { view.choices.widgets.singleOrNull()?.tall == 200 && view.page == Page.HOME }
+        picture("widget")
+        app.orchestrator.on(Event.Go(Page.WIDGETS))
+        waitFor("the widgets page") { view.page == Page.WIDGETS }
+        picture("widgets")
+        rule.onNodeWithText("Taller").performClick()
+        waitFor("a taller widget") { view.choices.widgets.single().tall == 240 }
+        rule.onNodeWithText("Remove").performClick()
+        waitFor("no widget") { view.choices.widgets.isEmpty() }
+    }
+
+    @Test fun `a no to Android's question leaves no widget behind`() {
+        offerWidget()
+        open()
+        app.orchestrator.on(Event.Go(Page.ADD_WIDGET))
+        waitFor("the offers") { view.widgetOffers.isNotEmpty() }
+        app.orchestrator.on(Event.AddWidget(view.widgetOffers.first()))
+        waitFor("Android's question") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
+        val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
+        assertEquals(AppWidgetManager.ACTION_APPWIDGET_BIND, question.action)
+        rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, Activity.RESULT_CANCELED, null) }
+        app.orchestrator.on(Event.Go(Page.HOME))
+        waitFor("the home screen") { view.page == Page.HOME }
+        assertTrue(view.choices.widgets.isEmpty())
+    }
+
+    @Test fun `stays in the background only for a wake word in every app`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        open()
+        assertNull(shadowOf(app as Application).nextStartedService)
+        app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.ALWAYS)))
+        waitFor("the service") { shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("StayingService") == true }
+        app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.NEVER)))
+        waitFor("its end") { shadowOf(app as Application).nextStoppedService?.component?.shortClassName?.endsWith("StayingService") == true && view.choices.wake == Wake.NEVER }
     }
 
     @Test fun `asks which one and then for a yes before it calls`() {

@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Choices
 import launcher.contracts.DrawerStyle
+import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
+import launcher.contracts.PlacedWidget
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Wake
 
 /** Keeps the person's choices on the phone, with the server's key encrypted by [lock] and read again by [open]. */
 class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
@@ -29,6 +32,11 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         anyNetwork = store.getBoolean("anyNetwork", false),
         drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
         wishes = text("wishes"),
+        widgets = text("widgets").lines().mapNotNull(::widget),
+        wake = Wake.entries.find { it.name == text("wake") } ?: Wake.NEVER,
+        wakeWords = text("wakeWords").ifEmpty { Choices().wakeWords },
+        pause = Pause.entries.find { it.name == text("pause") } ?: Pause.NORMAL,
+        keepListening = store.getBoolean("keepListening", false),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -49,8 +57,16 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("anyNetwork", choices.anyNetwork)
         putString("drawer", choices.drawer.name)
         putString("wishes", choices.wishes)
+        putString("widgets", choices.widgets.joinToString("\n") { "${it.id} ${it.tall} ${it.name.replace('\n', ' ')}" })
+        putString("wake", choices.wake.name)
+        putString("wakeWords", choices.wakeWords)
+        putString("pause", choices.pause.name)
+        putBoolean("keepListening", choices.keepListening)
         apply()
     }
+
+    /** A widget from its line: number, height and name. */
+    private fun widget(line: String): PlacedWidget? = line.split(' ', limit = 3).takeIf { it.size == 3 }?.let { (id, tall, name) -> PlacedWidget(id.toInt(), name, tall.toInt()) }
 
     private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, key(), store.getBoolean("plainAllowed", false)) }
 

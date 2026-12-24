@@ -6,11 +6,13 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ## What it does
 
-- **Talk or type.** Tap the microphone and speak, or type. Replies are shown and can be spoken.
+- **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap.
+- **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
 - **Asks first.** It always asks before it calls, sends or remembers anything. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
+- **Widgets.** Put widgets of your other apps on the home screen: in Settings, or with a long press on an empty part.
 - **Your way.** Write how the AI should talk and behave. It can't change what needs your yes.
 - **Assistant.** It can be the phone's digital assistant. The gesture opens the home screen, listening.
 - **Chats** are saved on the server in a project named "Launcher".
@@ -30,7 +32,7 @@ Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: 
 
 ### Not there yet
 
-Notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation and a wake phrase.
+Notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation.
 
 ## Security
 
@@ -40,6 +42,7 @@ Notifications, calendar, changing contacts, answering calls, pressing Send in ot
 - Without encryption (`http`), it connects only to a server on your own network, and only after you agree.
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - Fixed rules, not the AI model, decide what needs your yes. If those rules fail, nothing is done.
+- The wake word is heard by a small model on the phone. Until then, sound is neither kept nor sent, and it doesn't listen while the phone is locked.
 - Login codes in text messages are hidden before the model sees them.
 - Everything the app needs is inside the APK. The build checks every library against `gradle/verification-metadata.xml`.
 
@@ -64,6 +67,8 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
 | `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
+| `widgets` | Widgets of other apps |
+| `presence` | Stays running for the wake word, and knows whether the phone is in use |
 | `contacts`, `calls`, `texts`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
 
@@ -79,4 +84,4 @@ A tag such as `v0.1.0` publishes a signed APK. It needs the repository secrets `
 
 ## Licence
 
-GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.
+GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), the wake word model [KWS Zipformer Gigaspeech](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) (Apache-2.0), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.

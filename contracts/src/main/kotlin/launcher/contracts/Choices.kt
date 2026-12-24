@@ -26,4 +26,10 @@ data class Choices(
     val drawer: DrawerStyle = DrawerStyle.LIST,
     /** How the AI should talk and behave, in the person's own words. */
     val wishes: String = "",
+    val widgets: List<PlacedWidget> = emptyList(),
+    val wake: Wake = Wake.NEVER,
+    val wakeWords: String = "Hey Luna",
+    val pause: Pause = Pause.NORMAL,
+    /** Whether it listens again after a spoken answer, until nothing more is said. */
+    val keepListening: Boolean = false,
 )
