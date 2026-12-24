@@ -180,6 +180,7 @@ private val ACCESS = mapOf(
     Access.NOTIFY to ("Show notifications" to "Tell you that it listens for the wake word in every app"),
     Access.HOME_NETWORK to ("Home network" to "To reach a server at home, on Android 17 or newer"),
     Access.CONTACTS to ("Contacts" to "So that “call Dad” works"),
+    Access.CALENDAR to ("Calendar" to "Tell you what is on, and add to it after your yes"),
     Access.PHONE to ("Phone" to "Place calls, after your yes"),
     Access.MISSED_CALLS to ("Missed calls" to "Tell you who called"),
     Access.SEND_TEXTS to ("Send texts" to "After your yes"),

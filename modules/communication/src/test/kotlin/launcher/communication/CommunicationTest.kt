@@ -4,8 +4,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.time.LocalDate
+import java.util.Locale
 import launcher.contracts.Action
+import launcher.contracts.Appointment
 import launcher.contracts.Card
+import launcher.contracts.Days
 import launcher.contracts.Person
 import launcher.contracts.View
 import org.junit.Assert.assertEquals
@@ -73,5 +77,14 @@ class CommunicationTest {
         assertEquals("1 hour 30 minutes", length(5400))
         assertEquals("1 second", length(1))
         assertEquals(listOf("By 14 February.", "See the contract!", "Milk"), sentences("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
+    }
+
+    @Test fun `tells what is on`() {
+        Locale.setDefault(Locale.UK)
+        val today = LocalDate.of(2026, 12, 24)
+        val dentist = Appointment("Dentist", today.atTime(9, 0), today.atTime(9, 30), place = "High Street")
+        val holiday = Appointment("Christmas", today.plusDays(1).atStartOfDay(), today.plusDays(2).atStartOfDay(), allDay = true)
+        assertEquals("Today, Thursday 24 December:\n09:00 to 09:30, Dentist, High Street\nTomorrow, Friday 25 December:\nAll day, Christmas", agenda(listOf(dentist, holiday), Days(today, today.plusDays(1)), today))
+        assertEquals("Tomorrow, Friday 25 December: nothing in your calendar.", agenda(emptyList(), Days(today.plusDays(1)), today))
     }
 }

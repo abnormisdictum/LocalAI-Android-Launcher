@@ -1,7 +1,9 @@
 package launcher.security
 
+import java.time.LocalDateTime
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.Appointment
 import launcher.contracts.Person
 import launcher.contracts.Verdict
 import org.junit.Assert.assertEquals
@@ -18,8 +20,8 @@ class SecurityTest {
         listOf(Action.OpenApp(App("a", "A")), Action.Timer(60), Action.Alarm(7, 0), Action.Torch(true), Action.Navigate("home")).forEach { assertEquals(Verdict.Go, check(it)) }
     }
 
-    @Test fun `always asks before reaching someone or changing memory`() {
-        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Remember("x")).forEach { assertEquals(Verdict.Ask, check(it)) }
+    @Test fun `always asks before reaching someone or keeping something`() {
+        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
     }
 
     @Test fun `does nothing on a locked phone`() {

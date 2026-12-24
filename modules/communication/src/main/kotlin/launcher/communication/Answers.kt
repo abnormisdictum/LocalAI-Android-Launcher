@@ -3,7 +3,7 @@ package launcher.communication
 /** What a spoken answer to a yes-or-no question means. */
 enum class Said { YES, NO, UNCLEAR }
 
-private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "do", "it", "that", "send", "call", "go", "ahead", "confirm", "correct", "right", "remember", "him", "her", "them", "open", "write")
+private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "do", "it", "that", "send", "call", "go", "ahead", "confirm", "correct", "right", "remember", "him", "her", "them", "open", "write", "add")
 private val NO = setOf("no", "nope", "not", "dont", "don", "stop", "cancel", "never", "wait", "nah")
 private val NOT_ENOUGH = setOf("please", "it", "that", "him", "her", "them", "do", "right", "go")
 

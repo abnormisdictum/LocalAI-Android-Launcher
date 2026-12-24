@@ -43,6 +43,10 @@ sealed interface Action {
     data class Remember(val note: String) : Action
     data class ReadTexts(val from: String = "") : Action
     data object MissedCalls : Action
+    data class ReadCalendar(val days: Days) : Action
+
+    /** [calendar] is the one it goes to, once that is known. */
+    data class AddAppointment(val what: Appointment, val calendar: OwnCalendar? = null) : Action
     data class SearchKnowledge(val words: String) : Action
     data class FindAppActions(val words: String) : Action
 }
@@ -57,4 +61,4 @@ sealed interface Verdict {
 }
 
 /** The access Android asks the person about, for one feature each. */
-enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY }
+enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY, CALENDAR }

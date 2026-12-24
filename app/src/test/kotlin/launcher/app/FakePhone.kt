@@ -2,6 +2,7 @@ package launcher.app
 
 import android.content.ComponentName
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
@@ -60,3 +61,25 @@ class FakeContacts(private vararg val people: Pair<String, String>) : ContentPro
 }
 
 fun know(vararg people: Pair<String, String>) = ShadowContentResolver.registerProviderInternal("com.android.contacts", FakeContacts(*people).apply { onCreate() })
+
+/** One calendar, and the appointments that are put into it. */
+class FakeCalendar : ContentProvider() {
+    val kept = mutableListOf<ContentValues>()
+
+    override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = MatrixCursor(columns!!).apply {
+        if ("instances" in uri.path!!) kept.forEach { one -> addRow(columns.map { one.get(when (it) { "begin" -> "dtstart"; "end" -> "dtend"; else -> it }) }) }
+        else addRow(arrayOf<Any>(5L, "Personal"))
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        if ("events" in uri.path!!) kept += values!!
+        return ContentUris.withAppendedId(uri, 9)
+    }
+
+    override fun onCreate() = true
+    override fun getType(uri: Uri): String? = null
+    override fun delete(uri: Uri, where: String?, values: Array<String>?) = 0
+    override fun update(uri: Uri, change: ContentValues?, where: String?, values: Array<String>?) = 0
+}
+
+fun keepCalendar() = FakeCalendar().also { ShadowContentResolver.registerProviderInternal("com.android.calendar", it) }

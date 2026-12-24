@@ -1,7 +1,9 @@
 package launcher.catalogue
 
+import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.Appointment
 import launcher.contracts.Person
 import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
@@ -10,7 +12,7 @@ import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
 /** What the AI model may ask for: a short fixed list, so that small models choose well. App actions are found first, then run. */
-internal class Tools(private val apps: () -> List<App>, private val shortcuts: () -> List<Shortcut>) {
+internal class Tools(private val apps: () -> List<App>, private val shortcuts: () -> List<Shortcut>, private val today: () -> LocalDate) {
 
     /** One tool, and how its values become an action. */
     private class Offer(val tool: Tool, val action: (Map<String, String>) -> Action)
@@ -37,6 +39,11 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "The text", "language" to "The language to translate into, in English"))) { Action.Translate(need(it, "text"), need(it, "language")) },
         Offer(Tool("read_messages", "Read the latest text messages.", mapOf("person" to "Only those from this person"), setOf("person"))) { Action.ReadTexts(it["person"].orEmpty()) },
         Offer(Tool("missed_calls", "List the calls the user missed lately.")) { Action.MissedCalls },
+        Offer(Tool("read_calendar", "See what is in the user's calendar.", mapOf("days" to "Such as today, tomorrow, friday, this week, next week or 2026-12-27"))) { Action.ReadCalendar(days(need(it, "days"), today()) ?: throw Problem("days must look like tomorrow, this week or 2026-12-27.")) },
+        Offer(
+            Tool("add_to_calendar", "Put an appointment into the user's calendar. The user is asked first.", mapOf("title" to "What it is, with the place if the user said one", "day" to "Such as tomorrow, friday, 3 march or 2026-12-27", "time" to "When it starts, such as 3:30 pm. Leave it out for a whole day", "length" to "How long, such as 30 minutes. An hour if the user didn't say"), setOf("time", "length")),
+            ::appointment,
+        ),
         Offer(Tool("remember", "Remember something about the user for later chats. The user is asked first.", mapOf("note" to "One short sentence"))) { Action.Remember(need(it, "note")) },
         Offer(
             Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + SettingsPage.entries.joinToString { it.name.lowercase() }, "value" to "0 to 100 for volume and brightness; on or off for torch"), setOf("value")),
@@ -66,6 +73,14 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         return Action.Alarm(hour, minute, values["label"].orEmpty())
     }
 
+    private fun appointment(values: Map<String, String>): Action {
+        val day = day(need(values, "day"), today()) ?: throw Problem("day must look like tomorrow, friday or 2026-12-27.")
+        val time = values["time"]?.ifBlank { null }?.let { timeOfDay(it) ?: throw Problem("time must look like 3:30 pm.") }
+        val from = day.atTime(time?.first ?: 0, time?.second ?: 0)
+        val until = if (time == null) from.plusDays(1) else from.plusSeconds((if (values["length"].isNullOrBlank()) 3600 else length(values)).toLong())
+        return Action.AddAppointment(Appointment(need(values, "title"), from, until, allDay = time == null))
+    }
+
     private fun setting(values: Map<String, String>): Action = when (val name = need(values, "setting").trim().lowercase()) {
         "volume" -> Action.Volume(number(values, "value", 0..100))
         "sound" -> if (values["value"]?.trimEnd('%')?.toIntOrNull() == null) Action.OpenSettings(SettingsPage.SOUND) else Action.Volume(number(values, "value", 0..100))
@@ -86,7 +101,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     private fun shortcut(id: String) = shortcuts().find { idOf(it) == id } ?: throw Problem("There is no app action $id. Use find_app_actions first.")
 
     private companion object {
-        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "phone_setting")
+        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "phone_setting", "read_calendar", "add_to_calendar")
     }
 }
 
