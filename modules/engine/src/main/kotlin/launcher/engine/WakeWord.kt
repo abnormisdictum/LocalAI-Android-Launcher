@@ -10,15 +10,19 @@ import java.text.Normalizer
 import launcher.contracts.Problem
 
 /** Hears the words that wake the launcher, with a small model that is packed into the app. Any English words will do. */
-class WakeWord(assets: AssetManager) : AutoCloseable {
+class WakeWord(private val assets: AssetManager) : AutoCloseable {
     private val spotter = KeywordSpotter(assets, spotting("wake"))
-    private val pieces = assets.open("wake/tokens.txt").bufferedReader().useLines(::pieces)
     private var stream: OnlineStream? = null
 
     /** Forgets what it heard before, and waits for [words]. */
     fun start(words: String) {
         stream?.release()
-        stream = spotter.createStream(spell(words, pieces))
+        stream = spotter.createStream(sounds(words))
+    }
+
+    private fun sounds(words: String): String {
+        val plain = plain(words)
+        return spell(plain, assets.open("wake/en.phone").bufferedReader().useLines { said(plain, it) })
     }
 
     /** Adds [sound], 16 kHz; true once the words were said. */
@@ -46,21 +50,24 @@ class WakeWord(assets: AssetManager) : AutoCloseable {
 /** How the model in [folder] listens. It wants some words from the start: "none.txt" has some that nobody says. */
 internal fun spotting(folder: String) = KeywordSpotterConfig(
     modelConfig = OnlineModelConfig(transducer = OnlineTransducerModelConfig("$folder/encoder.onnx", "$folder/decoder.onnx", "$folder/joiner.onnx"), tokens = "$folder/tokens.txt", numThreads = 1),
-    keywordsFile = "$folder/none.txt", keywordsScore = 2f, keywordsThreshold = 0.1f, numTrailingBlanks = 1,
+    keywordsFile = "$folder/none.txt", maxActivePaths = 24, keywordsScore = 2f, keywordsThreshold = 0.1f, numTrailingBlanks = 1,
 )
 
-/** The pieces of words that the model knows, from the [lines] of its list. */
-internal fun pieces(lines: Sequence<String>): Set<String> = lines.map { it.substringBeforeLast(' ') }.toSet()
+/** [words] in capitals, without accents. */
+internal fun plain(words: String): String = Normalizer.normalize(words, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").uppercase().trim()
 
-/** [words] in the model's [pieces], each as long as can be: "Hey Luna" is "▁HE Y ▁ LU N A". */
-internal fun spell(words: String, pieces: Set<String>): String {
-    val plain = Normalizer.normalize(words, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").uppercase()
-    var rest = plain.trim().split(Regex("\\s+")).joinToString("") { "▁$it" }
-    val spelled = mutableListOf<String>()
+/** How each word that is part of [words] is said, from the [lines] of the model's dictionary, such as "LUNA L UW1 N AH0". */
+internal fun said(words: String, lines: Sequence<String>): Map<String, String> =
+    lines.map { it.substringBefore(' ') to it.substringAfter(' ') }.filter { (word, _) -> word in words }.toMap()
+
+/** The sounds of [words]. A word that isn't in the dictionary is made of [said] parts, each as long as can be: "LUNABEE" is "LUNA" and "BEE". */
+internal fun spell(words: String, said: Map<String, String>): String = words.split(Regex("\\s+")).joinToString(" ") { word ->
+    var rest = word
+    val sounds = mutableListOf<String>()
     while (rest.isNotEmpty()) {
-        val piece = (rest.length downTo 1).map(rest::take).find { it in pieces } ?: throw Problem("The wake word can only have the letters A to Z.")
-        spelled += piece
-        rest = rest.drop(piece.length)
+        val part = (rest.length downTo 1).map(rest::take).find { it in said } ?: throw Problem("The wake word can only have the letters A to Z.")
+        sounds += said.getValue(part)
+        rest = rest.drop(part.length)
     }
-    return spelled.joinToString(" ")
+    sounds.joinToString(" ")
 }

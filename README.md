@@ -96,4 +96,4 @@ base64 -w0 launcher.jks   # the value of KEYSTORE_BASE64
 
 ## Licence
 
-GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), the wake word model [KWS Zipformer Gigaspeech](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) (Apache-2.0), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.
+GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), the wake word model [KWS Zipformer zh-en 3M](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) (Apache-2.0), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.

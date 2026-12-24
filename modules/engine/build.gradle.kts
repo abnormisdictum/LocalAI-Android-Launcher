@@ -8,7 +8,7 @@ dependencies {
     implementation("k2-fsa:sherpa-onnx:2.0.4@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     model("k2-fsa:silero_vad:asr-models@onnx")
-    wake("k2-fsa:sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01:kws-models@tar.bz2")
+    wake("k2-fsa:sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20:kws-models@tar.bz2")
     llama("ggml-org:llama.cpp:b13689@tar.gz")
 }
 
@@ -25,13 +25,13 @@ abstract class PackModels : DefaultTask() {
             into(assets)
             from(speech) { rename { "silero_vad.onnx" } }
             from(archives.tarTree(archives.bzip2(wake.singleFile))) {
-                include("*/*.int8.onnx", "*/tokens.txt")
+                include("*/encoder*chunk-16*.int8.onnx", "*/decoder*chunk-16*.onnx", "*/joiner*chunk-16*.int8.onnx", "*/tokens.txt", "*/en.phone")
                 eachFile { path = "wake/" + if (name.endsWith(".onnx")) name.substringBefore('-') + ".onnx" else name }
                 includeEmptyDirs = false
             }
         }
         // The engine wants a list of words at the start, before the person's own.
-        assets.file("wake/none.txt").get().asFile.writeText("▁ Z X Q Z X Q\n")
+        assets.file("wake/none.txt").get().asFile.writeText("Z ZH Z ZH Z ZH\n")
     }
 }
 

@@ -33,10 +33,12 @@ class EngineTest {
         assertEquals("", answer.text)
     }
 
-    @Test fun `spells wake words in the model's pieces`() {
-        val pieces = pieces(sequenceOf("▁ 20", "▁HE 40", "Y 17", "LU 90", "L 5", "U 28", "N 9", "A 25", "' 13"))
-        assertEquals("▁HE Y ▁ LU N A", spell(" hey  Lúna", pieces))
-        assertThrows(Problem::class.java) { spell("Hey 2", pieces) }
+    @Test fun `spells wake words by their sounds, and unknown ones by their parts`() {
+        val words = plain(" hey  Lúna Lunabee")
+        val said = said(words, sequenceOf("BEE B IY1", "HEY HH EY1", "LUNA L UW1 N AH0", "LUNAR L UW1 N ER0"))
+        assertEquals(setOf("BEE", "HEY", "LUNA"), said.keys)
+        assertEquals("HH EY1 L UW1 N AH0 L UW1 N AH0 B IY1", spell(words, said))
+        assertThrows(Problem::class.java) { spell("HEY 2", said) }
     }
 
     @Test fun `other JSON is only text`() = assertEquals("{\"name\": \"Bob\"}", readAnswer("""{"content":"{\"name\": \"Bob\"}"}""", tools).text)
