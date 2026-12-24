@@ -128,8 +128,8 @@ private fun ModelChoice(title: String, use: Use, models: List<Model>, chosen: St
 @Composable
 internal fun AccessPage(view: View, on: (Event) -> Unit) = PageOf("What it can use", { on(Event.Go(Page.SETTINGS)) }) {
     ACCESS.filterKeys { it in view.offered }.forEach { (access, words) -> SettingRow(words.first, words.second, { on(Event.Allow(access)) }) { Text(if (access in view.granted) "Allowed" else "Allow", style = Type.button, color = if (access in view.granted) LocalPalette.current.soft else LocalPalette.current.accent) } }
-    Words("Calls, texts and WhatsApp messages always wait for your yes. Login codes in your texts are hidden and never sent to your server.")
-    Words("If Android refuses texts or calls because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
+    Words("Calls, texts, replies and WhatsApp messages always wait for your yes. Login codes in your texts and notifications are hidden and never sent to your server.")
+    Words("If Android refuses texts, calls or notifications because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
     WideButton("Open the app's page", Modifier.fillMaxWidth()) { on(Event.OpenSettings(SettingsPage.THIS_APP)) }
 }
 
@@ -185,5 +185,6 @@ private val ACCESS = mapOf(
     Access.MISSED_CALLS to ("Missed calls" to "Tell you who called"),
     Access.SEND_TEXTS to ("Send texts" to "After your yes"),
     Access.READ_TEXTS to ("Read texts" to "Tell you what people wrote"),
+    Access.NOTIFICATIONS to ("Read notifications" to "Tell you what waits, and reply after your yes. Turn it on or off in Android's settings"),
     Access.BRIGHTNESS to ("Brightness" to "Change how bright the screen is"),
 )

@@ -21,7 +21,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    // Play Protect refuses to install an app from the web that can read texts. This builds an edition without that.
+    // Play Protect refuses to install an app from the web that can read texts or notifications. This builds an edition without both.
     if (providers.gradleProperty("withoutReadingTexts").isPresent) sourceSets["release"].manifest.srcFile("src/withoutReadingTexts/AndroidManifest.xml")
 
     signingConfigs {

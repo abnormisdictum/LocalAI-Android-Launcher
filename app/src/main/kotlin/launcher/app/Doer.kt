@@ -6,6 +6,7 @@ import launcher.communication.agenda
 import launcher.communication.doing
 import launcher.contracts.Access
 import launcher.contracts.Action
+import launcher.contracts.Alert
 import launcher.contracts.Arrived
 import launcher.contracts.Days
 import launcher.contracts.Person
@@ -35,6 +36,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         is Action.Call -> action.copy(to = person(action.to, aloud))
         is Action.SendText -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.WriteWhatsApp -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
+        is Action.Reply -> messageFrom(action.to.from).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.AddAppointment -> { need(Access.CALENDAR, "use your calendar"); action.copy(calendar = modules.calendar.use { it.main() }) }
         else -> action
     }
@@ -72,6 +74,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.Remember -> upkeep.remember(action.note)
             is Action.Translate -> return translate(action.text, action.language)
             is Action.ReadTexts -> return texts(action.from)
+            is Action.ReadNotifications -> return notifications(action.from)
+            is Action.ClearNotifications -> { val some = alerts(action.from); modules.notifications.use { it.clear(some) } }
+            is Action.Reply -> modules.notifications.use { it.reply(action.to, action.text) }
             is Action.ReadCalendar -> return calendar(action.days)
             is Action.AddAppointment -> modules.calendar.use { it.add(action.what, action.calendar ?: it.main()) }
             is Action.MissedCalls -> return missedCalls()
@@ -92,6 +97,21 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         val named = modules.texts.use { it.latest(lately()) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
         val wanted = named.filter { from.isBlank() || it.from.contains(from.trim(), ignoreCase = true) }.take(MOST_TEXTS)
         return if (wanted.isEmpty()) "No texts in the last two days." else wanted.joinToString("\n", transform = ::oneLine)
+    }
+
+    /** What waits, with login codes hidden before anything else sees them. */
+    private suspend fun notifications(from: String): String {
+        val lines = alerts(from).take(MOST_TEXTS).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) }
+        return if (lines.isEmpty()) "No notifications are waiting." else lines.joinToString("\n") { line -> modules.security.use { it.hideCodes(line) } }
+    }
+
+    /** The newest message from [person] that can be replied to. */
+    private suspend fun messageFrom(person: String): Alert = alerts(person).find { it.canReply } ?: throw Problem("No message from $person is waiting that can be replied to.")
+
+    /** What waits from the person or app called [from], or from all when it is empty. */
+    private suspend fun alerts(from: String): List<Alert> {
+        need(Access.NOTIFICATIONS, "read notifications")
+        return modules.notifications.use { it.waiting() }.filter { it.from.contains(from.trim(), ignoreCase = true) || it.app.contains(from.trim(), ignoreCase = true) }
     }
 
     private suspend fun calendar(days: Days): String {

@@ -28,6 +28,7 @@ import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
 import launcher.memory.Memory
 import launcher.models.ModelStore
+import launcher.notifications.Notifications
 import launcher.phonesettings.PhoneSettings
 import launcher.presence.Presence
 import launcher.router.DataRouter
@@ -66,6 +67,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }
+    val notifications = slot("Notifications") { Notifications(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }

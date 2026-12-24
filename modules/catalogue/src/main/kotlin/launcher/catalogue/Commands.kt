@@ -2,6 +2,7 @@ package launcher.catalogue
 
 import java.time.LocalDate
 import launcher.contracts.Action
+import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.Person
 import launcher.contracts.SettingsPage
@@ -13,7 +14,7 @@ import launcher.contracts.Theme
  */
 internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::calendar, ::translate, ::navigate, ::play, ::open)
+    private val rules: List<(String) -> Action?> = listOf(::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
 
     fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
 
@@ -55,6 +56,13 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     private fun missed(said: String): Action? = Action.MissedCalls.takeIf { Regex("(?i)^(who called|any missed calls|(show |read )?(me )?(my )?missed calls)( me)?$").matches(said) }
 
+    private fun notifications(said: String): Action? = NOTIFICATIONS.matchEntire(said)?.let { Action.ReadNotifications(it.groupValues[1]) }
+
+    private fun clear(said: String): Action? = CLEAR.matchEntire(said)?.let { Action.ClearNotifications(it.groupValues[1]) }
+
+    private fun reply(said: String): Action? = REPLY.matchEntire(said)?.destructured
+        ?.let { (name, language, message) -> Action.Reply(Alert(name), message.trim().replaceFirstChar(Char::uppercase), language) }
+
     private fun calendar(said: String): Action? {
         val rest = CALENDAR.firstNotNullOfOrNull { it.matchEntire(said) }?.groupValues?.get(1)?.trim() ?: return null
         return days(rest.ifEmpty { "today" }, today())?.let(Action::ReadCalendar)
@@ -80,6 +88,9 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     private companion object {
         val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
+        val NOTIFICATIONS = Regex("(?i)(?:read|show|check|what are|do i have|have i got|any)(?: me)?(?: any)?(?: my| the)?(?: new| latest)? notifications(?: from (.+))?")
+        val CLEAR = Regex("(?i)(?:clear|dismiss)(?: all)?(?: my| the)? notifications(?: from (.+))?")
+        val REPLY = Regex("(?i)reply to (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | with )(.+)")
         val TRANSLATE = listOf(Regex("(?i)translate (.+) (?:to|into) (\\p{L}+)"), Regex("(?i)how (?:do|would|can) (?:i|you) say (.+) in (\\p{L}+)"))
         val CALENDAR = listOf(
             Regex("(?i)(?:what's|what is|show me|read)(?: on)?(?: in)? my (?:calendar|agenda|schedule|diary)(?: like)?((?: on| for)? .+)?"),

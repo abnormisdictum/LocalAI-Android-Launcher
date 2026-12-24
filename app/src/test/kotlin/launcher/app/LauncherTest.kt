@@ -245,6 +245,27 @@ class LauncherTest {
         assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
     }
 
+    @Test fun `reads notifications without login codes, and replies after a yes`() {
+        val others = FakeNotifications(app as Application)
+        others.arrives("Bank", "Your login code is 482913")
+        others.arrives("Anna", "Are you coming?", canReply = true)
+        others.arrives("Music", "Now playing", ongoing = true)
+        open()
+        type("Read my notifications")
+        waitFor("both") { view.lines.lastOrNull()?.let { !it.mine && "Bank" in it.text && "Anna" in it.text && "Are you coming?" in it.text } == true }
+        assertTrue("[code hidden]" in view.lines.last().text)
+        assertFalse("482913" in view.lines.last().text)
+        assertFalse("Music" in view.lines.last().text)
+        type("Reply to Anna: on my way")
+        asked("Reply to Anna?")
+        assertEquals(emptyList<String>(), others.replies)
+        picture("reply")
+        type("send it")
+        waitFor("the reply") { others.replies == listOf("On my way") }
+        type("Clear my notifications from Anna")
+        waitFor("only hers gone") { others.left == 2 }
+    }
+
     @Test fun `asks which one and then for a yes before it calls`() {
         open()
         type("Call Sam")
