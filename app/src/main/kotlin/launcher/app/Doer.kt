@@ -1,0 +1,116 @@
+package launcher.app
+
+import android.text.format.DateUtils
+import launcher.communication.doing
+import launcher.contracts.Access
+import launcher.contracts.Action
+import launcher.contracts.Arrived
+import launcher.contracts.Person
+import launcher.contracts.Problem
+import launcher.contracts.Verdict
+
+/** What came of an action, in words. [private] when other people's words are in it. */
+class Outcome(val text: String, val private: Boolean = false)
+
+/** Takes an action from a wish to its end: fills in what is missing, has it checked, asks for the yes, and hands it to the module that does it. */
+class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
+
+    /** [aloud] when the person is talking rather than typing; [readPrivate] when other people's words were read before. */
+    suspend fun perform(wish: Action, aloud: Boolean, readPrivate: Boolean): Outcome {
+        val action = complete(wish, aloud)
+        when (val verdict = modules.security.use { it.check(action, phone.isLocked, readPrivate) }) {
+            is Verdict.No -> throw Problem(verdict.why)
+            Verdict.Ask -> if (!consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.")
+            Verdict.Go -> Unit
+        }
+        return Outcome(act(action), modules.security.use { it.readsPrivate(action) })
+    }
+
+    /** [action] with the person's number, and with its text in the language it should be sent in. */
+    private suspend fun complete(action: Action, aloud: Boolean): Action = when (action) {
+        is Action.Call -> action.copy(to = person(action.to, aloud))
+        is Action.SendText -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
+        is Action.WriteWhatsApp -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
+        else -> action
+    }
+
+    private suspend fun person(wanted: Person, aloud: Boolean): Person {
+        if (wanted.name.any(Char::isLetter)) need(Access.CONTACTS, "find ${wanted.name}")
+        val found = modules.contacts.use { it.find(wanted.name) }
+        if (found.isEmpty()) throw Problem("There is nobody called ${wanted.name} in your contacts.")
+        if (found.size == 1) return found.single()
+        val few = found.take(MOST_CHOICES)
+        val picked = consent.choose("Which ${wanted.name}?", few.map { "${it.name}, ${it.kind} ending ${it.number.takeLast(4)}" }, aloud) ?: throw Problem("OK, I won't.")
+        return few[picked]
+    }
+
+    private suspend fun translate(text: String, language: String): String {
+        upkeep.needModels()
+        val request = modules.translator.use { it.request(text, language) }
+        val reply = modules.router.use { router -> router.ask { it.answer(request, emptyList()) } }
+        return modules.translator.use { it.read(text, reply) }
+    }
+
+    /** Does [action] and tells what came of it. */
+    private suspend fun act(action: Action): String {
+        when (action) {
+            is Action.OpenApp -> modules.links.use { it.open(action.app) }
+            is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
+            is Action.Call -> { need(Access.PHONE, "make calls"); modules.calls.use { it.call(action.to) } }
+            is Action.SendText -> { need(Access.TEXTS, "send texts"); modules.texts.use { it.send(action.to, action.text) } }
+            is Action.WriteWhatsApp, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb -> openLink(action)
+            is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent) }
+            is Action.Brightness -> { need(Access.BRIGHTNESS, "change the brightness"); modules.phoneSettings.use { it.brightness(action.percent) } }
+            is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
+            is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
+            is Action.UseTheme -> upkeep.choose { it.copy(theme = action.theme) }
+            is Action.Remember -> upkeep.remember(action.note)
+            is Action.Translate -> return translate(action.text, action.language)
+            is Action.ReadTexts -> return texts(action.from)
+            is Action.MissedCalls -> return missedCalls()
+            is Action.SearchKnowledge -> return knowledge(action.words)
+            is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
+        }
+        return doing(action)
+    }
+
+    private fun openLink(action: Action) {
+        val link = modules.catalogue.use { it.link(action) } ?: throw Problem("The launcher doesn't know how to do that.")
+        modules.links.use { it.open(link) }
+    }
+
+    /** The latest texts, with login codes hidden before anything else sees them. */
+    private suspend fun texts(from: String): String {
+        need(Access.TEXTS, "read texts")
+        val named = modules.texts.use { it.latest(lately()) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
+        val wanted = named.filter { from.isBlank() || it.from.contains(from.trim(), ignoreCase = true) }.take(MOST_TEXTS)
+        return if (wanted.isEmpty()) "No texts in the last two days." else wanted.joinToString("\n", transform = ::oneLine)
+    }
+
+    private suspend fun missedCalls(): String {
+        need(Access.MISSED_CALLS, "see missed calls")
+        val missed = modules.calls.use { it.missed(lately()) }
+        return if (missed.isEmpty()) "No missed calls in the last two days." else missed.joinToString("\n", transform = ::oneLine)
+    }
+
+    private fun oneLine(arrived: Arrived) = "${arrived.from}, ${DateUtils.getRelativeTimeSpanString(arrived.at)}: ${arrived.text}"
+
+    private suspend fun knowledge(words: String): String {
+        val passages = modules.library.use { it.search(words) }
+        return if (passages.isEmpty()) "Nothing in Knowledge fits." else passages.joinToString("\n\n") { "From ${it.source}: ${it.text}" }
+    }
+
+    /** Without access to the contacts, a number is still a name. */
+    private fun nameOf(number: String) = if (Access.CONTACTS in phone.granted) modules.contacts.use { it.nameOf(number) } else number
+
+    private suspend fun need(access: Access, what: String) {
+        if (!phone.allow(access)) throw Problem("The launcher may not $what yet. Allow it in Settings, Phone access.")
+    }
+
+    private fun lately() = System.currentTimeMillis() - 2 * DateUtils.DAY_IN_MILLIS
+
+    private companion object {
+        const val MOST_CHOICES = 5
+        const val MOST_TEXTS = 15
+    }
+}

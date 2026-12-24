@@ -1,0 +1,64 @@
+# LocalAI Launcher
+
+An Android home screen that you talk or type to. It uses your own [LocalAI](https://localai.io) server to understand you, speak, remember and look things up, and it connects to that one server only.
+
+It does not manage the server. For that, use [LocalAI Android](https://github.com/abnormisdictum/LocalAI-Android).
+
+## What it does
+
+- **Talk or type.** Tap the microphone and speak, or type. Replies are shown and can be spoken.
+- **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
+- **Asks first.** It always asks before it calls, sends or remembers anything. Say yes or no, or tap.
+- **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
+- **All apps.** A normal app list with search, for when you'd rather not talk. It updates when apps come and go.
+- **Assistant.** It can be the phone's digital assistant. The gesture opens the home screen, listening.
+- **Chats** are saved on the server in a project named "Launcher".
+- **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.
+
+### Not there yet
+
+Working without the server (AI, speech recognition and voices on the phone, with downloads in Settings), notifications, calendar, changing contacts, answering calls, pressing Send in other apps, two-person translation and a wake phrase.
+
+## Security
+
+- Only the module `connection` can open connections. It refuses any address but your server's, and follows no redirects. The build fails if other code uses the network.
+- Without encryption (`http`), it connects only to a server on your own network, and only after you agree.
+- The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
+- Fixed rules, not the AI model, decide what needs your yes. If those rules fail, nothing is done.
+- Login codes in text messages are hidden before the model sees them.
+- Everything the app needs is inside the APK. The build checks every library against `gradle/verification-metadata.xml`.
+
+## Install
+
+Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. For texts and calls, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
+
+## How it is built
+
+`app` only starts the modules, passes work between them and handles their faults. A module that fails is made again up to three times, then switched off with a "Try again" button, and the home screen stays. Modules know only `contracts`, never each other.
+
+| Module | Its one job |
+|---|---|
+| `connection` | The only way to the server |
+| `backend` | What LocalAI's calls look like |
+| `router` | Picks who answers: the server, later also the phone |
+| `catalogue` | What can be asked for, and simple commands that need no AI |
+| `security` | What needs a yes, and hiding login codes |
+| `communication` | The question on screen and its answer |
+| `drawing` | Every screen and theme |
+| `sound`, `engine` | Microphone and speaker; hearing when you stop talking |
+| `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
+| `contacts`, `calls`, `texts`, `phonesettings` | One part of the phone each |
+| `chats`, `memory`, `settings`, `translator` | As named |
+
+```
+./gradlew checkRules test lintRelease   # what every pull request must pass
+./gradlew assembleRelease               # the APK, in app/build/outputs/apk/release
+```
+
+After changing a library's version, run the same tasks once with `--write-verification-metadata sha256` and review the difference.
+
+A tag such as `v0.1.0` publishes a signed APK. It needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+## Licence
+
+GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.

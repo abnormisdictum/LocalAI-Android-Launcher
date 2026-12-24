@@ -1,0 +1,65 @@
+package launcher.app
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import launcher.contracts.Access
+
+/** The phone as the open [screen] sees it. */
+class AndroidPhone(private val context: Context) : Phone {
+    @Volatile var screen: MainActivity? = null
+
+    private val roles get() = context.getSystemService(RoleManager::class.java)
+
+    override val granted: Set<Access> get() = Access.entries.filter(::has).toSet()
+    override val isLocked: Boolean get() = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    override val isHome: Boolean get() = roles.isRoleHeld(RoleManager.ROLE_HOME)
+
+    override suspend fun allow(access: Access): Boolean {
+        if (has(access)) return true
+        if (access == Access.BRIGHTNESS) ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        else ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
+        return has(access)
+    }
+
+    override suspend fun becomeHome() {
+        if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !isHome) ask(StartActivityForResult(), roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+    }
+
+    private fun has(access: Access) = if (access == Access.BRIGHTNESS) Settings.System.canWrite(context) else permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
+
+    private fun permissions(access: Access): List<String> = when (access) {
+        Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
+        Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
+        Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
+        Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)
+        Access.TEXTS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
+        Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
+        Access.BRIGHTNESS -> emptyList()
+    }
+
+    /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */
+    private suspend fun <I, O> ask(contract: ActivityResultContract<I, O>, input: I) = withContext(Dispatchers.Main) {
+        val registry = screen?.activityResultRegistry ?: return@withContext
+        suspendCancellableCoroutine { waiting ->
+            var close = {}
+            val question = registry.register(UUID.randomUUID().toString(), contract) { close(); waiting.resume(Unit) { _, _, _ -> } }
+            close = question::unregister
+            waiting.invokeOnCancellation { question.unregister() }
+            question.launch(input)
+        }
+    }
+}

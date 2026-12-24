@@ -1,0 +1,53 @@
+package launcher.app
+
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A LocalAI server on this computer with fixed answers, which remembers what it was asked. */
+class FakeLocalAI : AutoCloseable {
+    val asked = CopyOnWriteArrayList<Pair<String, String>>()
+    val answers = ConcurrentHashMap(
+        mapOf(
+            "GET /api/models/capabilities" to """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"whisper","capabilities":["FLAG_TRANSCRIPT"]}]}""",
+            "GET /api/chats/projects" to """{"projects":[{"id":"p1","name":"Launcher"}]}""",
+            "GET /api/chats/projects/p1/memory" to """{"index":"- Likes tea"}""",
+            "POST /api/chats/import" to """{"id":"c1"}""",
+            "PUT /api/chats/c1/project" to "{}",
+        ),
+    )
+
+    /** What the model says, one reply for each time it is asked. */
+    val replies = CopyOnWriteArrayList<String>()
+
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        executor = Executors.newCachedThreadPool()
+        createContext("/") { call ->
+            val key = "${call.requestMethod} ${call.requestURI}"
+            asked += key to call.requestBody.readBytes().decodeToString()
+            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key]
+            val bytes = answer.orEmpty().toByteArray()
+            call.sendResponseHeaders(if (answer == null) 404 else 200, bytes.size.toLong().takeIf { it > 0 } ?: -1)
+            call.responseBody.use { it.write(bytes) }
+        }
+        start()
+    }
+    val address = "http://127.0.0.1:${server.address.port}"
+
+    fun says(words: String) = replies.add(stream(JSONObject().put("content", words)))
+
+    fun wants(tool: String, vararg values: Pair<String, String>) = replies.add(
+        stream(JSONObject().put("tool_calls", JSONArray().put(JSONObject().put("index", 0).put("id", "t").put("function", JSONObject().put("name", tool).put("arguments", JSONObject(mapOf(*values)).toString()))))),
+    )
+
+    private fun stream(delta: JSONObject) = "data: {\"choices\":[{\"delta\":$delta}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+
+    /** The messages of the last time the model was asked. */
+    fun lastMessages(): JSONArray = JSONObject(asked.last { it.first == "POST /v1/chat/completions" }.second).getJSONArray("messages")
+
+    override fun close() = server.stop(0)
+}
