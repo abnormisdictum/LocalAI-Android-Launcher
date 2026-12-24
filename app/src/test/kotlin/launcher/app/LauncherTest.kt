@@ -187,6 +187,7 @@ class LauncherTest {
         }
     }
 
+    @Suppress("DEPRECATION") // the simulated phone knows widgets only by their old label
     private fun offerWidget() {
         shadowOf(AppWidgetManager.getInstance(app)).run {
             addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(app, "app.locallauncher.Agenda"); label = "Agenda"; initialLayout = android.R.layout.simple_list_item_1; minHeight = 400; widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN; ReflectionHelpers.setField(this, "providerInfo", ActivityInfo().apply { nonLocalizedLabel = "Agenda"; applicationInfo = app.applicationInfo }) })
@@ -470,6 +471,7 @@ class LauncherTest {
         assertEquals("[]", File(app.filesDir, "downloads.json").readText())
     }
 
+    @Suppress("DEPRECATION") // the simulated phone knows networks only the old way
     @Test fun `large downloads wait for Wi-Fi unless the person allows more`() {
         open()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_MOBILE, 0, true, NetworkInfo.State.CONNECTED))
