@@ -44,6 +44,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
 
+    /** Keeping the launcher running while it downloads. */
+    private var carrying: Job? = null
+
     /** Waiting for the wake word, whenever that may be. */
     private var waiting: Job? = null
 
@@ -55,6 +58,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { if (view.value.choices.server != null) upkeep.checkServer() }
         run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) } } } }
         run { keeper.unfinished().forEach { offer -> run { keeper.fetch(offer) } } }
+        carrying?.cancel()
+        carrying = run { view.map { Carried(current(it), it.onScreen) }.distinctUntilChanged().collect { carry(it.download) } }
         waiting?.cancel()
         waiting = run { view.map(::awaited).distinctUntilChanged().collectLatest { words -> while (words != null) waitFor(words) } }
     }
@@ -166,6 +171,15 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** Stays in the background only for the wake word. */
     private fun stay() = modules.presence.use { if (view.value.choices.wake == Wake.ALWAYS && Access.MICROPHONE in phone.granted) it.stay() else it.leave() }
+
+    /** What is being downloaded: its name and percentage. It is looked at again whenever the launcher comes to the screen, as Android may have refused before. */
+    private data class Carried(val download: Pair<String, Int>?, val onScreen: Boolean)
+
+    private fun current(now: View): Pair<String, Int>? = now.offline.downloads.filter { it.problem.isEmpty() }.let { left -> left.find { it.started } ?: left.firstOrNull() }
+        ?.let { it.offer.name to if (it.whole > 0) (100 * it.bytes / it.whole).toInt() else 0 }
+
+    /** Keeps the launcher running as long as there is a [download]. */
+    private fun carry(download: Pair<String, Int>?) = modules.presence.use { if (download == null) it.downloaded() else it.download(download.first, download.second) }
 
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake

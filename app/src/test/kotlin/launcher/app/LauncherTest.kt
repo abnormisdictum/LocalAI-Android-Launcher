@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -50,6 +52,8 @@ import launcher.contracts.Theme
 import launcher.contracts.Wake
 import launcher.backend.Models
 import launcher.backend.ServerMind
+import launcher.presence.DownloadingService
+import launcher.presence.Presence
 import launcher.router.DataRouter
 import launcher.settings.SettingsHandler
 import org.json.JSONObject
@@ -62,6 +66,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -426,6 +431,27 @@ class LauncherTest {
         app.view.value = view.run { copy(offline = offline.copy(downloads = offline.downloads.take(1))) }
         app.orchestrator.on(Event.StopFetch(view.offline.downloads.single().offer))
         waitFor("an empty list") { view.offline.downloads.isEmpty() }
+    }
+
+    @Test fun `the launcher keeps running while it downloads`() {
+        open()
+        val download = Download(Offer("Qwen", "https://a.example/q"), started = true, bytes = 1, whole = 2)
+        app.view.value = view.run { copy(offline = offline.copy(downloads = listOf(download))) }
+        waitFor("the service") { shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("DownloadingService") == true }
+        val service = Robolectric.buildService(DownloadingService::class.java, shadowOf(app as Application).nextStartedService).create().startCommand(0, 1)
+        assertEquals("Downloading Qwen", shadowOf(service.get()).lastForegroundNotification.extras.getString(Notification.EXTRA_TITLE))
+        app.view.value = view.run { copy(offline = offline.copy(downloads = listOf(download.copy(bytes = 2)))) }
+        waitFor("the progress") { shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(2)?.extras?.getInt(Notification.EXTRA_PROGRESS) == 100 }
+        app.view.value = view.run { copy(offline = offline.copy(downloads = listOf(download.copy(problem = "Gone.")))) }
+        waitFor("its end") { shadowOf(service.get()).isStoppedBySelf }
+        service.destroy()
+    }
+
+    @Test fun `a download that ended before Android started the service stops it properly`() {
+        Presence(app).run { download("Tiny", 0); downloaded() }
+        val service = Robolectric.buildService(DownloadingService::class.java, shadowOf(app as Application).nextStartedService).create().startCommand(0, 1)
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
     }
 
     @Test fun `downloads go on by themselves after a restart`() {
