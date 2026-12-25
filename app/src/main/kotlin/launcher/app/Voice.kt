@@ -2,10 +2,15 @@ package launcher.app
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 import launcher.communication.sentences
 import launcher.contracts.Access
 import launcher.contracts.Problem
@@ -40,10 +45,25 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
         done = true
     }
 
-    /** Reads [text] aloud, sentence by sentence: the next is made while one is heard. */
-    suspend fun say(text: String) {
-        val speech = flow { sentences(text).forEach { sentence -> emit(modules.router.use { router -> router.ask(Use.SPEAK) { it.speak(sentence) } }) } }
-        modules.sound.use { it.play(speech.buffer(1)) }
+    /** Reads [text] aloud. */
+    suspend fun say(text: String) = say(sentences(text).asFlow())
+
+    /** Reads [sentences] aloud as they come: the next is made while one is heard. */
+    suspend fun say(sentences: Flow<String>) = coroutineScope {
+        val made = Channel<Channel<Sound>>(Channel.UNLIMITED)
+        launch {
+            sentences.collect { sentence -> Channel<Sound>(Channel.UNLIMITED).let { made.send(it); make(sentence, it) } }
+            made.close()
+        }
+        modules.sound.use { sound -> sound.play(made.consumeAsFlow().map { it.consumeAsFlow() }) }
+    }
+
+    /** Makes the sound of [sentence]. What goes wrong is told in [pieces], so that what came before is still heard. */
+    private suspend fun make(sentence: String, pieces: Channel<Sound>) = try {
+        modules.router.use { router -> router.ask(Use.SPEAK) { mind -> mind.speak(sentence) { pieces.trySend(it) } } }
+        pieces.close()
+    } catch (wrong: Problem) {
+        pieces.close(wrong)
     }
 
     /** Records what is said once [begins] is true of a piece of sound: at once, unless there is something to wait for. */

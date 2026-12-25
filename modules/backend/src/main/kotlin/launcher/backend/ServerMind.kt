@@ -1,5 +1,6 @@
 package launcher.backend
 
+import java.util.concurrent.ConcurrentHashMap
 import launcher.contracts.Heard
 import launcher.contracts.Message
 import launcher.contracts.Mind
@@ -15,6 +16,8 @@ data class Models(val chat: String, val hear: String, val speak: String, val voi
 
 /** LocalAI thinking, listening and speaking, with the models that [models] names. */
 class ServerMind(private val wire: Wire, private val models: () -> Models) : Mind {
+    /** The voice models that can't send their sound while they make it. */
+    private val slowVoices = ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message {
         val request = chatRequest(chosen(models().chat, "chat"), messages, tools)
@@ -28,10 +31,23 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
         }
     }
 
-    override suspend fun speak(text: String): Sound {
-        val request = JSONObject().put("model", chosen(models().speak, "voice")).put("input", text).put("response_format", "wav")
+    /** Not every voice model can send its sound while it makes it: one that can't is asked again for all of it, and so from then on. */
+    override suspend fun speak(text: String, onSound: (Sound) -> Unit) {
+        val model = chosen(models().speak, "voice")
+        var begun = false
+        try {
+            speak(model, text, stream = model !in slowVoices) { begun = true; onSound(it) }
+        } catch (problem: Problem) {
+            if (begun || problem.unreachable || model in slowVoices) throw problem
+            speak(model, text, stream = false, onSound)
+            slowVoices += model
+        }
+    }
+
+    private suspend fun speak(model: String, text: String, stream: Boolean, onSound: (Sound) -> Unit) {
+        val request = JSONObject().put("model", model).put("input", text).put("response_format", "wav").put("stream", stream)
         models().voice.takeIf(String::isNotBlank)?.let { request.put("voice", it) }
-        return wire.ask(WebRequest("POST", "/v1/audio/speech", request.toString().toByteArray())) { decodeWav(it.readBytes()) }
+        wire.ask(WebRequest("POST", "/v1/audio/speech", request.toString().toByteArray())) { readWav(it, onSound) }
     }
 
     private fun chosen(model: String, what: String) = model.ifBlank { throw Problem("Your server has no $what model yet. Install one there, then choose it in Settings.", unreachable = true) }

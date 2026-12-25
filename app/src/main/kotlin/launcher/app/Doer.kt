@@ -9,6 +9,7 @@ import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.Arrived
 import launcher.contracts.Days
+import launcher.contracts.OwnCalendar
 import launcher.contracts.Person
 import launcher.contracts.Problem
 import launcher.contracts.Use
@@ -37,7 +38,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         is Action.SendText -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.WriteWhatsApp -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.Reply -> messageFrom(action.to.from).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
-        is Action.AddAppointment -> { need(Access.CALENDAR, "use your calendar"); action.copy(calendar = modules.calendar.use { it.main() }) }
+        is Action.AddAppointment -> { need(Access.CALENDAR, "use your calendar"); action.copy(calendar = calendarToFill()) }
         else -> action
     }
 
@@ -78,7 +79,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.ClearNotifications -> { val some = alerts(action.from); modules.notifications.use { it.clear(some) } }
             is Action.Reply -> modules.notifications.use { it.reply(action.to, action.text) }
             is Action.ReadCalendar -> return calendar(action.days)
-            is Action.AddAppointment -> modules.calendar.use { it.add(action.what, action.calendar ?: it.main()) }
+            is Action.AddAppointment -> modules.calendar.use { it.add(action.what, action.calendar ?: calendarToFill()) }
             is Action.MissedCalls -> return missedCalls()
             is Action.SearchKnowledge -> return knowledge(action.words)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
@@ -116,8 +117,18 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     private suspend fun calendar(days: Days): String {
         need(Access.CALENDAR, "use your calendar")
-        return agenda(modules.calendar.use { it.on(days) }, days, LocalDate.now())
+        val read = calendars()
+        if (read.isEmpty()) throw Problem("The launcher finds no calendar on this phone to read. See Settings, Calendars.")
+        val on = modules.calendar.use { it.on(days, without = calendarsOff()) }
+        return agenda(on, days, LocalDate.now()) + if (on.isEmpty()) " I looked in: ${read.joinToString { it.name }}." else ""
     }
+
+    /** The calendar that a new appointment goes to: the first of the person's that takes any. */
+    private fun calendarToFill(): OwnCalendar = calendars().find { it.writable } ?: throw Problem("There is no calendar on this phone that the launcher can add to. See Settings, Calendars.")
+
+    private fun calendars() = calendarsOff().let { off -> modules.calendar.use { it.all() }.filter { it.id !in off } }
+
+    private fun calendarsOff() = modules.settings.use { it.read() }.calendarsOff
 
     private suspend fun missedCalls(): String {
         need(Access.MISSED_CALLS, "see missed calls")

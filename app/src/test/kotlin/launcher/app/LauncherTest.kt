@@ -25,11 +25,16 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import launcher.contracts.Card
 import launcher.contracts.Chat
@@ -254,6 +259,15 @@ class LauncherTest {
         type("What's on tomorrow?")
         waitFor("the day") { view.lines.last().let { !it.mine && it.text.startsWith("Tomorrow, ") && "All day, Birthday" in it.text && ", Dentist" in it.text } }
         assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
+        assertTrue("no calendar may be skipped unseen", calendar.asked.none { "visible" in it })
+        app.orchestrator.on(Event.Go(Page.CALENDARS))
+        waitFor("the calendars") { view.calendars.map { it.name } == listOf("Holidays", "Personal") }
+        picture("calendars")
+        rule.onNodeWithText("Personal").performClick()
+        waitFor("one less") { view.choices.calendarsOff == setOf(5L) }
+        app.orchestrator.on(Event.Go(Page.HOME))
+        type("What's on tomorrow?")
+        waitFor("an empty day") { view.lines.last().text.endsWith("nothing in your calendar. I looked in: Holidays.") }
     }
 
     @Test fun `reads notifications without login codes, and replies after a yes`() {
@@ -356,12 +370,113 @@ class LauncherTest {
         waitFor("the clock") { OpeningApps.opened == listOf("org.notes", "org.clock") }
     }
 
-    @Test fun `copies a finished chat to the Launcher project, once`() {
-        app.modules.chats.use { it.save(Chat("old", listOf(Line(true, "Hi", 1_000), Line(false, "Hello", 2_000)))) }
+    private fun finished(id: String, at: Long, vararg words: String, command: Boolean = false) =
+        app.modules.chats.use { it.save(Chat(id, words.mapIndexed { index, text -> Line(index % 2 == 0, text, at + index, command) })) }
+
+    private fun allCopied() = waitFor("the copies") { app.modules.chats.use { it.toCopy(System.currentTimeMillis()) }.isEmpty() && fake.asked.any { "/project" in it.first } }
+
+    /** What each chat holds that was made on the server. */
+    private fun imported() = fake.asked.filter { it.first == "POST /api/chats/import" }.map { (_, body) -> JSONObject(body).getJSONObject("chat").getJSONArray("messages").let { lines -> (0 until lines.length()).map { lines.getJSONObject(it).getString("text") } } }
+
+    private fun deleted() = fake.asked.map { it.first }.filter { it.startsWith("DELETE") }
+
+    @Test fun `puts the conversations of a day into one chat in the Launcher project`() {
+        val hour = 3_600_000L
+        finished("a", 0, "Hi", "Hello")
+        finished("b", 2 * hour, "Are you there?", "Yes.")
+        finished("c", 25 * hour, "A new day", "Indeed.")
         open()
-        waitFor("the copy") { fake.asked.any { it.first == "PUT /api/chats/c1/project" } }
-        assertEquals("p1", JSONObject(fake.asked.last { it.first == "PUT /api/chats/c1/project" }.second).getString("project_id"))
-        waitFor("the note of it") { app.modules.chats.use { it.toCopy(System.currentTimeMillis()) }.isEmpty() }
+        allCopied()
+        assertEquals(listOf(listOf("Hi", "Hello"), listOf("Hi", "Hello", "Are you there?", "Yes."), listOf("A new day", "Indeed.")), imported())
+        waitFor("the shorter one to go") { deleted() == listOf("DELETE /api/chats/c1") }
+        waitFor("the last one's place") { fake.asked.any { it.first == "PUT /api/chats/c3/project" } }
+        assertEquals("p1", JSONObject(fake.asked.last { it.first == "PUT /api/chats/c3/project" }.second).getString("project_id"))
+    }
+
+    @Test fun `leaves a chat alone that someone went on with on the server`() {
+        fake.touched += "c1"
+        finished("a", 0, "Hi", "Hello")
+        finished("b", 60_000, "Are you there?", "Yes.")
+        open()
+        allCopied()
+        assertEquals(listOf(listOf("Hi", "Hello"), listOf("Are you there?", "Yes.")), imported())
+        assertTrue(deleted().isEmpty())
+    }
+
+    @Test fun `keeps simple commands off the server unless the person wants them there`() {
+        finished("a", 0, "Set a timer", "Done", command = true)
+        finished("b", 1_000, "Hi", "Hello")
+        open()
+        allCopied()
+        assertEquals(listOf(listOf("Hi", "Hello")), imported())
+        app.orchestrator.on(Event.Choose(view.choices.copy(saveCommands = true)))
+        waitFor("the choice") { view.choices.saveCommands }
+        assertFalse(app.modules.chats.use { it.current(0) }.copied)
+    }
+
+    @Test fun `what is done without the AI counts as a command`() {
+        open()
+        type("Set a timer for 5 minutes")
+        answered("5 minutes, starting now")
+        assertTrue(view.lines.all { it.command })
+        fake.says("Hi.")
+        type("Good morning to you")
+        answered("Hi.")
+        assertFalse(view.lines.last().command)
+    }
+
+    @Test fun `asks for the voice sentence by sentence, while the answer is still being written`() = runBlocking<Unit> {
+        choices = choices.copy(speakModel = "qwen")
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"qwen","capabilities":["FLAG_TTS"]}]}"""
+        fake.answers["POST /v1/audio/speech"] = "not a sound"
+        open()
+        fun asked() = fake.asked.filter { it.first == "POST /v1/audio/speech" }.map { JSONObject(it.second) }.filter { it.getBoolean("stream") }.map { it.getString("input") }
+        val written = Channel<String>(Channel.UNLIMITED)
+        val wrong = async(Dispatchers.Default) { runCatching { Voice(app.modules, app.phone, this) { }.say(written.consumeAsFlow()) }.exceptionOrNull() }
+        written.send("It is noon.")
+        waitFor("the first sentence") { asked() == listOf("It is noon.") }
+        written.close()
+        assertEquals("The server's voice sent a kind of sound the app can't play.", wrong.await()?.message)
+    }
+
+    @Test fun `a voice on the server is chosen from a list, and sent with what is said`() = runBlocking<Unit> {
+        choices = choices.copy(speakModel = "omnivoice")
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"omnivoice","capabilities":["FLAG_TTS"]}]}"""
+        open()
+        fake.answers["GET /v1/audio/voices"] = """{"data":[{"model":"omnivoice","voices":[{"name":"serena","gender":"female"}]},{"model":"other","voices":[{"name":"bob"}]}]}"""
+        app.orchestrator.on(Event.Go(Page.TALKING))
+        waitFor("the voices") { view.check.voices.size == 2 }
+        rule.onNodeWithText("The server's choice ▾").performScrollTo()
+        picture("voice")
+        rule.onNodeWithText("The server's choice ▾").performClick()
+        rule.onNodeWithText("serena (female)").performClick()
+        rule.onNodeWithText("bob").assertDoesNotExist()
+        waitFor("the voice") { view.choices.voice == "serena" }
+        runCatching { Voice(app.modules, app.phone, this) { }.say("Hello. Goodbye.") }
+        assertEquals(setOf("serena"), fake.asked.filter { it.first == "POST /v1/audio/speech" }.map { JSONObject(it.second).getString("voice") }.toSet())
+    }
+
+    @Test fun `the server gets its models ready as soon as someone starts to talk`() {
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"whisper","capabilities":["FLAG_TRANSCRIPT"]},{"id":"qwen","capabilities":["FLAG_TTS"]}]}"""
+        open()
+        app.orchestrator.on(Event.Speak)
+        waitFor("both models") { fake.asked.filter { it.first == "POST /backend/load" }.map { JSONObject(it.second).getString("model") }.toSet() == setOf("whisper", "qwen") }
+        assertFalse("load" in view.notice)
+    }
+
+    @Test fun `the length of a chat is chosen from a list, or typed in hours`() {
+        open()
+        app.orchestrator.on(Event.Go(Page.CHATS))
+        rule.onNodeWithText("1 day ▾").performClick()
+        rule.onNodeWithText("15 minutes").assertExists()
+        picture("chats-list")
+        rule.onNodeWithText("5 days").performClick()
+        waitFor("five days") { view.choices.chatMinutes == 5 * 24 * 60 }
+        rule.onNodeWithText("5 days ▾").performClick()
+        rule.onNodeWithText("Custom").performClick()
+        rule.onNodeWithText("Hours").performTextReplacement("1.5")
+        waitFor("an hour and a half") { view.choices.chatMinutes == 90 }
+        picture("chats-custom")
     }
 
     @Test fun `connecting to another server forgets the first one's models`() {
@@ -385,7 +500,7 @@ class LauncherTest {
         override val onPhone get() = true
         override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message { asked += messages to tools; return replies.removeAt(0) }
         override suspend fun hear(speech: Sound) = error("not asked")
-        override suspend fun speak(text: String) = error("not asked")
+        override suspend fun speak(text: String, onSound: (Sound) -> Unit) = error("not asked")
     }
 
     @Test fun `when the server is away, the phone answers with its own model`() {

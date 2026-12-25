@@ -1,8 +1,11 @@
 package launcher.chats
 
 import launcher.contracts.Line
+import launcher.contracts.ServerChat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,14 +26,26 @@ class ChatsTest {
         val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000))
         assertTrue(chats.toCopy(2_000).isEmpty())
         assertEquals(listOf(chat), chats.toCopy(later))
-        chats.save(chat.copy(remoteId = "r", copied = true))
+        chats.save(chat.copy(copied = true))
         assertTrue(chats.toCopy(later).isEmpty())
     }
 
     @Test fun `never adds to a chat that is on the server already`() {
-        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000)).copy(remoteId = "r")
+        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000)).copy(copied = true)
         chats.save(chat)
         assertNotEquals(chat.id, chats.current(2_000).id)
+    }
+
+    @Test fun `remembers the chat on the server and what belongs in it`() {
+        assertNull(chats.onServer())
+        val chat = ServerChat("s", listOf(Line(true, "Hi", 0, command = true), Line(false, "Hello", 1_000)), "old", placed = true)
+        chats.keep(chat)
+        assertEquals(chat, Chats(folder.root).onServer())
+        assertTrue(chats.belong(listOf(Line(true, "Again", 14 * 60_000)), chat, 15))
+        assertFalse(chats.belong(listOf(Line(true, "Again", 15 * 60_000)), chat, 15))
+        assertTrue(chats.toCopy(later).isEmpty())
+        chats.forgetServer()
+        assertNull(chats.onServer())
     }
 
     @Test fun `a broken file doesn't stop the others`() {

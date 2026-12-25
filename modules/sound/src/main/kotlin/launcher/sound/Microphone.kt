@@ -29,8 +29,8 @@ class SoundBox(private val context: Context) {
         }
     }.flowOn(Dispatchers.IO)
 
-    /** Plays each of [sounds] as it arrives, one after the other. */
-    suspend fun play(sounds: Flow<Sound>) = overOtherSound(context) { sounds.collect(::playSound) }
+    /** Plays each of [sentences] as its pieces arrive, one after the other. */
+    suspend fun play(sentences: Flow<Flow<Sound>>) = overOtherSound(context) { sentences.collect(::playSentence) }
 
     @SuppressLint("MissingPermission")
     private fun openMicrophone(): AudioRecord {

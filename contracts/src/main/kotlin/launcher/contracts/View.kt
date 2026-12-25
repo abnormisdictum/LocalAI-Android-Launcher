@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, CHATS, CALENDARS, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -10,7 +10,7 @@ sealed interface Card {
 }
 
 /** How checking the server went, while its page is open. */
-data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val problem: String = "")
+data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val voices: List<ServerVoice> = emptyList(), val problem: String = "")
 
 /** Everything there is to draw. */
 data class View(
@@ -36,6 +36,7 @@ data class View(
     val awake: Boolean = true,
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
+    val calendars: List<OwnCalendar> = emptyList(),
 )
 
 /** What a long press on an app's icon shows. */

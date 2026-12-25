@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.net.Uri
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -21,20 +22,18 @@ import launcher.contracts.Problem
 /** Reads the calendars on the phone, and adds to one. It never changes, deletes or shares what is there. */
 class PhoneCalendar(private val context: Context) {
 
-    /** What is on in [days], in all calendars the person shows, the earliest first. What they declined is left out. */
-    fun on(days: Days): List<Appointment> = allowed {
+    /** Every calendar that apps put into Android's shared store, the ones the person uses most likely first. */
+    fun all(): List<OwnCalendar> = allowed { read(Calendars.CONTENT_URI, ABOUT, null, "${Calendars.VISIBLE} DESC, ${Calendars.IS_PRIMARY} DESC, ${Calendars._ID}", ::calendar) }
+
+    /** What is on in [days], in all calendars but those in [without], the earliest first. What the person declined is left out. */
+    fun on(days: Days, without: Set<Long>): List<Appointment> = allowed {
         // Days without a time are kept in UTC, so the search reaches a day further on both sides.
         val address = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, millis(days.first.minusDays(1).atStartOfDay())); ContentUris.appendId(it, millis(days.last.plusDays(2).atStartOfDay())) }.build()
-        val shown = "${Instances.VISIBLE} = 1 AND ${Instances.SELF_ATTENDEE_STATUS} != ${Attendees.ATTENDEE_STATUS_DECLINED}"
-        context.contentResolver.query(address, COLUMNS, shown, null, Instances.BEGIN)?.use { rows(it, ::appointment) }.orEmpty()
+        // Calendars that another app marked as hidden count too: here, the person chooses in the launcher's own settings.
+        read(address, COLUMNS, "${Instances.SELF_ATTENDEE_STATUS} != ${Attendees.ATTENDEE_STATUS_DECLINED}", Instances.BEGIN) { row -> row.getLong(5) to appointment(row) }
+            .filter { (calendar, _) -> calendar !in without }.map { (_, one) -> one }
             .filter { it.from < days.last.plusDays(1).atStartOfDay() && (it.until > days.first.atStartOfDay() || it.from >= days.first.atStartOfDay()) }.sortedBy { it.from }
     }
-
-    /** The calendar that new appointments go to: the person's main one. */
-    fun main(): OwnCalendar = allowed {
-        context.contentResolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME), "${Calendars.VISIBLE} = 1 AND ${Calendars.CALENDAR_ACCESS_LEVEL} >= ${Calendars.CAL_ACCESS_CONTRIBUTOR}", null, "${Calendars.IS_PRIMARY} DESC, ${Calendars._ID}")
-            ?.use { row -> if (row.moveToNext()) OwnCalendar(row.getLong(0), row.getString(1).orEmpty()) else null }
-    } ?: throw Problem("There is no calendar on this phone that the launcher can add to.")
 
     /** Puts [what] into [calendar], with the reminder that calendar gives by default. Nobody is invited. */
     fun add(what: Appointment, calendar: OwnCalendar): Unit = allowed {
@@ -58,7 +57,12 @@ class PhoneCalendar(private val context: Context) {
         return Appointment(row.getString(0)?.ifBlank { null } ?: "Busy", time(row.getLong(1), allDay), time(row.getLong(2), allDay), allDay, row.getString(4).orEmpty())
     }
 
-    private fun <T> rows(cursor: Cursor, read: (Cursor) -> T): List<T> = generateSequence { if (cursor.moveToNext()) read(cursor) else null }.toList()
+    private fun calendar(row: Cursor) = OwnCalendar(row.getLong(0), row.getString(1).orEmpty(), row.getString(2).orEmpty(), synced = row.getInt(3) == 1, writable = row.getInt(4) >= Calendars.CAL_ACCESS_CONTRIBUTOR)
+
+    private fun <T> read(address: Uri, columns: Array<String>, which: String?, order: String, row: (Cursor) -> T): List<T> {
+        val cursor = context.contentResolver.query(address, columns, which, null, order) ?: throw Problem("Android's calendar store isn't answering.")
+        return cursor.use { generateSequence { if (it.moveToNext()) row(it) else null }.toList() }
+    }
 
     private fun time(millis: Long, allDay: Boolean) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zoneOf(allDay))
 
@@ -74,6 +78,7 @@ class PhoneCalendar(private val context: Context) {
     }
 
     private companion object {
-        val COLUMNS = arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION)
+        val COLUMNS = arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION, Instances.CALENDAR_ID)
+        val ABOUT = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.SYNC_EVENTS, Calendars.CALENDAR_ACCESS_LEVEL)
     }
 }

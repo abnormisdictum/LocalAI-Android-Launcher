@@ -28,13 +28,14 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
 
     fun startAnew() = keep(modules.chats.use { it.new() })
 
-    /** Answers [words]; [aloud] when they were spoken. */
-    suspend fun answer(words: String, aloud: Boolean): String {
+    /** Answers [words]; [aloud] when they were spoken. A [reader] gets the AI's answer while it is written, but not the end of it. */
+    suspend fun answer(words: String, aloud: Boolean, reader: Reader? = null): String {
         show()
-        add(mine = true, words)
         val action = modules.catalogue.use { it.command(words) }
-        val answer = if (action != null) perform(action, aloud) else think(aloud)
-        add(mine = false, answer)
+        val command = action != null
+        add(mine = true, words, command)
+        val answer = if (action != null) perform(action, aloud) else think(aloud, reader)
+        add(mine = false, answer, command)
         return answer
     }
 
@@ -52,13 +53,15 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
     }
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
-    private suspend fun think(aloud: Boolean): String {
+    private suspend fun think(aloud: Boolean, reader: Reader?): String {
         upkeep.needModel(Use.CHAT)
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> showWho(mind); mind.answer(prompt(mind) + steps, tools(mind), ::showWriting) } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { showWriting(it); reader?.read(it) } } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
+            // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
+            reader?.finish(reply.text)
             steps += reply
             reply.calls.forEach { call -> steps += Message(Role.TOOL, result(call, aloud), answers = call.id) }
         }
@@ -100,8 +103,8 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
 
     private fun showWriting(words: String) = modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
 
-    private fun add(mine: Boolean, text: String) {
-        val line = Line(mine, text, System.currentTimeMillis())
+    private fun add(mine: Boolean, text: String, command: Boolean = false) {
+        val line = Line(mine, text, System.currentTimeMillis(), command)
         keep(modules.chats.use { chats -> chats.add(chat ?: chats.new(), line) })
     }
 
