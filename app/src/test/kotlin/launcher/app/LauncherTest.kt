@@ -436,7 +436,7 @@ class LauncherTest {
         written.send("It is noon.")
         waitFor("the first sentence") { asked() == listOf("It is noon.") }
         written.close()
-        assertEquals("The server's voice sent a kind of sound the app can't play.", wrong.await()?.message)
+        assertTrue("The server's voice sent a kind of sound the app can't play." in wrong.await()?.message.orEmpty())
     }
 
     @Test fun `a voice on the server is chosen from a list, and sent with what is said`() = runBlocking<Unit> {
@@ -454,6 +454,19 @@ class LauncherTest {
         waitFor("the voice") { view.choices.voice == "serena" }
         runCatching { Voice(app.modules, app.phone, this) { }.say("Hello. Goodbye.") }
         assertEquals(setOf("serena"), fake.asked.filter { it.first == "POST /v1/audio/speech" }.map { JSONObject(it.second).getString("voice") }.toSet())
+    }
+
+    @Test fun `a voice model that needs a name gets one by itself, and can be tried`() {
+        choices = choices.copy(speakModel = "qwen3-tts-cpp-customvoice")
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"qwen3-tts-cpp-customvoice","capabilities":["FLAG_TTS"]}]}"""
+        open()
+        app.orchestrator.on(Event.Go(Page.TALKING))
+        waitFor("a voice") { view.choices.voice == "serena" && view.check.voices.isNotEmpty() }
+        rule.onNodeWithText("Hear this voice").performScrollTo().performClick()
+        waitFor("what is wrong") { "name of a voice" in view.notice }
+        assertTrue(fake.asked.filter { it.first == "POST /v1/audio/speech" }.all { JSONObject(it.second).getString("voice") == "serena" })
+        rule.onNodeWithText("Hear this voice").performScrollTo()
+        picture("voice-needed")
     }
 
     @Test fun `the server gets its models ready as soon as someone starts to talk`() {

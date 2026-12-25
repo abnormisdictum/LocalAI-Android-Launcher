@@ -101,6 +101,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.RemoveWidget -> run { widgets.remove(event.widget) }
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
             is Event.Choose -> run { choose(event.choices) }
+            Event.TryVoice -> run { notice(""); voice.say("Hello. This is how I sound.") }
             is Event.Allow -> run { allow(event.access) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }

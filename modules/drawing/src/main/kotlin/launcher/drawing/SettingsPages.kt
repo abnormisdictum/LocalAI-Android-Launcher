@@ -30,6 +30,8 @@ import launcher.contracts.Event
 import launcher.contracts.Model
 import launcher.contracts.Page
 import launcher.contracts.Pause
+import launcher.contracts.ServerVoice
+import launcher.contracts.firstFor
 import launcher.contracts.Server
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
@@ -103,8 +105,10 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Talking", { 
     Words("These models are on your server. To use this phone's instead, go to Settings, Server or phone.")
     ModelChoice("Thinking", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
     ModelChoice("Listening", Use.HEAR, view.check.models, choices.hearModel) { on(Event.Choose(choices.copy(hearModel = it))) }
-    ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = ""))) }
+    ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = view.check.voices.firstFor(it)))) }
     VoiceChoice(view, on)
+    WideButton("Hear this voice", Modifier.fillMaxWidth()) { on(Event.TryVoice) }
+    if (view.notice.isNotEmpty()) Text(view.notice, style = Type.body, color = LocalPalette.current.accent)
 }
 
 @Composable
@@ -118,8 +122,9 @@ private fun PauseChoice(chosen: Pause, onChoose: (Pause) -> Unit) {
 private fun VoiceChoice(view: View, on: (Event) -> Unit) {
     val voices = view.check.voices.filter { it.model in setOf("", view.choices.speakModel) }
     val chosen = voices.find { it.id == view.choices.voice }
+    val first = if (voices.any { it.needed }) emptyList() else listOf(ServerVoice("", OWN))
     fun choose(voice: String) = on(Event.Choose(view.choices.copy(voice = voice)))
-    if (voices.isNotEmpty()) DropDown("Which voice", chosen?.name ?: OWN, listOf(OWN) + voices.map { it.name }) { index -> choose(voices.getOrNull(index - 1)?.id.orEmpty()) }
+    if (voices.isNotEmpty()) DropDown("Which voice", chosen?.name ?: view.choices.voice.ifEmpty { OWN }, (first + voices).map { it.name }) { index -> choose((first + voices)[index].id) }
     if (chosen == null) VoiceName(view.choices, on)
 }
 

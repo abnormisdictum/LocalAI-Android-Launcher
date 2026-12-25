@@ -63,6 +63,7 @@ sealed interface Event {
     data class RemoveWidget(val widget: PlacedWidget) : Event
     data class Connect(val server: Server) : Event
     data class Choose(val choices: Choices) : Event
+    data object TryVoice : Event
     data class Allow(val access: Access) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event

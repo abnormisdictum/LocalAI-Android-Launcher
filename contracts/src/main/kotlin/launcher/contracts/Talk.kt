@@ -36,8 +36,11 @@ enum class Use { CHAT, HEAR, SPEAK }
 
 data class Model(val id: String, val uses: Set<Use>)
 
-/** A voice on the server. Requests ask for it by [id], and people know it as [name]. It belongs to [model]; one that the person saved there has none, and suits any model that can copy voices. */
-data class ServerVoice(val id: String, val name: String, val model: String = "")
+/** A voice on the server. Requests ask for it by [id], and people know it as [name]. It belongs to [model]; one that the person saved there has none, and suits any model that can copy voices. A [needed] one is for a model that stays silent until it is told a voice. */
+data class ServerVoice(val id: String, val name: String, val model: String = "", val needed: Boolean = false)
+
+/** The voice to begin with for [model]: the first when it must be told one, else none, which leaves it to the server. */
+fun List<ServerVoice>.firstFor(model: String): String = find { it.needed && it.model == model }?.id.orEmpty()
 
 /** A passage found in Knowledge, and the document it is from. */
 data class Passage(val text: String, val source: String)
