@@ -21,20 +21,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Access
-import launcher.contracts.Choices
 import launcher.contracts.Event
-import launcher.contracts.Model
 import launcher.contracts.Page
-import launcher.contracts.Pause
 import launcher.contracts.Server
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
-import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.Wake
 
@@ -56,13 +50,12 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 @Composable
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
-    SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
+    SettingRow("Models and voice", "Who thinks, listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
-    SettingRow("Server or phone", "Who does the thinking, the listening and the voice", { on(Event.Go(Page.OFFLINE)) })
     SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
-    SettingRow("Calendars", "Which ones it reads", { on(Event.Go(Page.CALENDARS)) })
+    SettingRow("Calendars", "Which ones it reads, and where new events go", { on(Event.Go(Page.CALENDARS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
@@ -94,58 +87,10 @@ private fun PlainWarning(allowed: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Talking", { on(Event.Go(Page.SETTINGS)) }) {
-    val choices = view.choices
-    SwitchRow("Read answers aloud", "When you asked by voice", choices.speakReplies) { on(Event.Choose(choices.copy(speakReplies = it))) }
-    SwitchRow("Say yes by tap only", "Then nobody else in the room can agree for you", choices.tapOnly) { on(Event.Choose(choices.copy(tapOnly = it))) }
-    SwitchRow("Keep the conversation going", "Listens again after each spoken answer, until you say nothing", choices.keepListening) { on(Event.Choose(choices.copy(keepListening = it))) }
-    PauseChoice(choices.pause) { on(Event.Choose(choices.copy(pause = it))) }
-    if (view.check.problem.isNotEmpty()) Text(view.check.problem, style = Type.body, color = LocalPalette.current.accent)
-    Words("These models are on your server. To use this phone's instead, go to Settings, Server or phone.")
-    ModelChoice("Thinking", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
-    ModelChoice("Listening", Use.HEAR, view.check.models, choices.hearModel) { on(Event.Choose(choices.copy(hearModel = it))) }
-    ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = ""))) }
-    VoiceChoice(view, on)
-}
-
-@Composable
-private fun PauseChoice(chosen: Pause, onChoose: (Pause) -> Unit) {
-    Text("When you stop talking", Modifier.semantics { heading() }, style = Type.answer, color = LocalPalette.current.ink)
-    PAUSES.forEach { (pause, words) -> ChoiceRow(words.first, words.second, pause == chosen) { onChoose(pause) } }
-}
-
-/** One of the voices that the server names for the model, or the server's own choice. */
-@Composable
-private fun VoiceChoice(view: View, on: (Event) -> Unit) {
-    val voices = view.check.voices.filter { it.model in setOf("", view.choices.speakModel) }
-    val chosen = voices.find { it.id == view.choices.voice }
-    fun choose(voice: String) = on(Event.Choose(view.choices.copy(voice = voice)))
-    if (voices.isNotEmpty()) DropDown("Which voice", chosen?.name ?: OWN, listOf(OWN) + voices.map { it.name }) { index -> choose(voices.getOrNull(index - 1)?.id.orEmpty()) }
-    if (chosen == null) VoiceName(view.choices, on)
-}
-
-private const val OWN = "The server's choice"
-
-/** Many voice models have several voices, by name. */
-@Composable
-private fun VoiceName(choices: Choices, on: (Event) -> Unit) {
-    var name by remember(choices.voice) { mutableStateOf(choices.voice) }
-    OutlinedTextField(name, { name = it; on(Event.Choose(choices.copy(voice = it.trim()))) }, Modifier.fillMaxWidth(), label = { Text("Voice name, or empty for the server's choice") }, singleLine = true)
-}
-
-@Composable
-private fun ModelChoice(title: String, use: Use, models: List<Model>, chosen: String, onChoose: (String) -> Unit) {
-    val fitting = models.filter { use in it.uses }
-    Text(title, Modifier.semantics { heading() }, style = Type.answer, color = LocalPalette.current.ink)
-    if (fitting.isEmpty()) Words(chosen.ifEmpty { "Your server has no model for this yet." })
-    fitting.forEach { ChoiceRow(it.id, "", it.id == chosen) { onChoose(it.id) } }
-}
-
-@Composable
 internal fun AccessPage(view: View, on: (Event) -> Unit) = PageOf("What it can use", { on(Event.Go(Page.SETTINGS)) }) {
     ACCESS.filterKeys { it in view.offered }.forEach { (access, words) -> SettingRow(words.first, words.second, { on(Event.Allow(access)) }) { Text(if (access in view.granted) "Allowed" else "Allow", style = Type.button, color = if (access in view.granted) LocalPalette.current.soft else LocalPalette.current.accent) } }
     Words("Calls, texts, replies and WhatsApp messages always wait for your yes. Login codes in your texts and notifications are hidden and never sent to your server.")
-    Words("If Android refuses texts, calls or notifications because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
+    Words("If Android refuses texts, calls, notifications or the bubble because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
     WideButton("Open the app's page", Modifier.fillMaxWidth()) { on(Event.OpenSettings(SettingsPage.THIS_APP)) }
 }
 
@@ -183,12 +128,6 @@ private fun nameOf(theme: Theme) = when (theme) {
     Theme.WALLPAPER -> "Wallpaper colours" to "Android 12 or newer"
 }
 
-private val PAUSES = listOf(
-    Pause.SHORT to ("Answer quickly" to "After a short pause"),
-    Pause.NORMAL to ("Normal" to "After about a second"),
-    Pause.LONG to ("Give me time" to "After about two seconds, for when you think as you talk"),
-)
-
 private val SETUP = listOf(Access.MICROPHONE, Access.CONTACTS)
 
 private val ACCESS = mapOf(
@@ -202,5 +141,6 @@ private val ACCESS = mapOf(
     Access.SEND_TEXTS to ("Send texts" to "After your yes"),
     Access.READ_TEXTS to ("Read texts" to "Tell you what people wrote"),
     Access.NOTIFICATIONS to ("Read notifications" to "Tell you what waits, and reply after your yes. Turn it on or off in Android's settings"),
+    Access.BUBBLE to ("Bubble over other apps" to "Stay with you when you open an app by voice. In Android's list, choose this launcher"),
     Access.BRIGHTNESS to ("Brightness" to "Change how bright the screen is"),
 )

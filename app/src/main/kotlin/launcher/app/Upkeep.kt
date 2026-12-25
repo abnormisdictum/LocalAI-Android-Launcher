@@ -13,6 +13,7 @@ import launcher.contracts.ServerChat
 import launcher.contracts.ServerCheck
 import launcher.contracts.Use
 import launcher.contracts.View
+import launcher.contracts.firstFor
 
 /** Keeps what the launcher knows up to date: choices, apps, the server's models, the memory, and the copies of chats on the server. */
 class Upkeep(private val modules: Modules) {
@@ -64,7 +65,9 @@ class Upkeep(private val modules: Modules) {
         val check = try {
             val models = modules.library.use { it.models() }
             pickModels(models)
-            ServerCheck(models = models, voices = modules.library.use { it.voices() })
+            val voices = modules.library.use { it.voices(models) }
+            choose { if (it.voice.isEmpty()) it.copy(voice = voices.firstFor(it.speakModel)) else it }
+            ServerCheck(models = models, voices = voices)
         } catch (problem: Problem) {
             ServerCheck(problem = problem.message)
         }

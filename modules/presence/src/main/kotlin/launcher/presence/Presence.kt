@@ -11,8 +11,8 @@ import android.content.IntentFilter
 class Presence(private val context: Context) {
     private val service = Intent(context, StayingService::class.java)
 
-    /** Keeps running from now on. Android allows this only while the launcher is on the screen, and shows a notification for it. */
-    fun stay() { context.startForegroundService(service) }
+    /** Keeps running from now on, with the microphone and the voice: to wait for the wake word if it [waits], or else for a conversation. Android allows this only while the launcher is on the screen, and shows a notification for it. */
+    fun stay(waits: Boolean) { context.startForegroundService(service.putExtra(StayingService.WAITS, waits)) }
 
     fun leave() { context.stopService(service) }
 

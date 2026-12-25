@@ -41,6 +41,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         chatMinutes = store.getInt("chatMinutes", Choices().chatMinutes),
         saveCommands = store.getBoolean("saveCommands", false),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
+        calendarToFill = text("calendarToFill").toLongOrNull(),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -69,6 +70,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putInt("chatMinutes", choices.chatMinutes)
         putBoolean("saveCommands", choices.saveCommands)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
+        putString("calendarToFill", choices.calendarToFill?.toString())
         apply()
     }
 

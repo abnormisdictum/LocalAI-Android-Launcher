@@ -1,7 +1,9 @@
 <resources>
-    <string name="staying_channel">Wake word</string>
+    <string name="staying_channel">Wake word and conversation</string>
     <string name="staying_title">Listening for your wake word</string>
     <string name="staying_text">What it hears before that stays on this phone and isn\'t kept.</string>
+    <string name="talking_title">Your assistant goes on over other apps</string>
+    <string name="talking_text">It hears you only while it shows that it listens.</string>
     <string name="downloading_channel">Downloads</string>
     <string name="downloading_title">Downloading %s</string>
 </resources>
