@@ -59,9 +59,9 @@ class Upkeep(private val modules: Modules) {
         checkServer()
     }
 
-    /** Reads the server's models, and picks one for each use that has none. */
+    /** Reads the server's models, and picks one for each use that has none. What was known stays on the screen meanwhile, so that no list closes under a finger. */
     suspend fun checkServer() {
-        show { it.copy(check = ServerCheck(busy = true)) }
+        show { it.copy(check = it.check.copy(busy = true, problem = "")) }
         val check = try {
             val models = modules.library.use { it.models() }
             pickModels(models)
