@@ -1,6 +1,7 @@
 package launcher.app
 
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
@@ -45,8 +47,17 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
 
+    /** Whether the request came by voice. */
+    @Volatile private var spoken = false
+
+    /** When the last spoken request ended. An app that it opened covers the launcher only a moment later. */
+    @Volatile private var spokenUntil = 0L
+
     /** Keeping the launcher running while it downloads. */
     private var carrying: Job? = null
+
+    /** Showing and hiding the bubble. */
+    private var floating: Job? = null
 
     /** Waiting for the wake word, whenever that may be. */
     private var waiting: Job? = null
@@ -57,7 +68,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
-        run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) } } } }
+        run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) }; if (!inUse && request?.isActive != true) run { leaveBubble() } } } }
+        floating?.cancel()
+        floating = run { view.map { it.bubble }.distinctUntilChanged().collect(::showBubble) }
         run { keeper.unfinished().forEach { offer -> run { keeper.fetch(offer) } } }
         carrying?.cancel()
         carrying = run { view.map { Carried(current(it), it.onScreen) }.distinctUntilChanged().collect { carry(it.download) } }
@@ -67,15 +80,27 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** The launcher came to the front. */
     fun shown() {
-        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome, onScreen = true) } }
+        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome, onScreen = true, bubble = false) } }
         run { stay() }
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
     }
 
-    /** Another app, or nothing, is on the screen now. */
-    fun hidden() = view.update { it.copy(onScreen = false) }
+    /** Another app, or nothing, is on the screen now. A conversation goes on there: Android lets that begin only at this moment, so it can't wait for its turn. */
+    fun hidden() {
+        view.update { it.copy(onScreen = false) }
+        if (!conversing()) return
+        try {
+            modules.presence.use { it.stay(waits = view.value.choices.wake == Wake.ALWAYS) }
+            view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
+        } catch (problem: Problem) {
+            notice(problem.message)
+        }
+        run { while (request?.isActive == true) request?.join(); stay() }
+    }
+
+    private fun conversing() = spoken && Access.MICROPHONE in phone.granted && (request?.isActive == true || SystemClock.elapsedRealtime() - spokenUntil < MOMENT_MS)
 
     /** The person selected [text] in another app and chose Translate. */
     fun translate(text: String) = ask { turn.answer(text, Action.Translate(text, "English")) }
@@ -91,6 +116,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Go -> run { go(event.page) }
             Event.NewChat -> run { request?.cancelAndJoin(); turn.startAnew() }
             Event.ReadNotice -> notice("")
+            Event.CloseBubble -> run { stop(); leaveBubble() }
+            Event.ComeBack -> run { phone.show() }
             is Event.Open -> run { open(event.app) }
             is Event.LongPress -> run { upkeep.menu(event.app) }
             Event.CloseMenu -> closeMenu()
@@ -117,9 +144,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         // The first setup has its own list of the same pages.
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
-        if (to == Page.TALKING && view.value.choices.server != null) run { upkeep.checkServer() }
+        if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
         if (to == Page.CALENDARS) run { showCalendars() }
-        if (to == Page.OFFLINE) run { keeper.look() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }
     }
@@ -132,24 +158,32 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** Typed words answer the question on the screen when they fit it; otherwise they are a new request. */
     private fun typed(words: String) {
-        if (!modules.communication.use { it.hear(words) }) ask { turn.answer(words, aloud = false) }
+        if (!modules.communication.use { it.hear(words) }) ask { spoken = false; turn.answer(words, aloud = false) }
     }
 
     /** The microphone button: an answer while a question waits, a new request otherwise. */
     private suspend fun speak() {
         when {
-            view.value.card == null -> { warmUp(); ask { upkeep.needModel(Use.HEAR); talk(voice.listen()) } }
+            view.value.card == null -> { warmUp(); converse { upkeep.needModel(Use.HEAR); voice.listen() } }
             view.value.choices.tapOnly -> notice("You chose to say yes by tap only.")
             !view.value.listening && !consent.listen() -> notice("Please say yes or no, or tap.")
         }
     }
 
+    /** Has a conversation by voice, which begins with what [hear] gives. */
+    internal fun converse(hear: suspend () -> String?) = ask { talk(hear()) }
+
     /** Answers what was [said] and, if the person likes that, listens again until nothing more is said. */
     private suspend fun talk(said: String?) {
+        spoken = said != null
         var words = said
-        while (words != null) {
-            aloud(words)
-            words = if (view.value.choices.keepListening) voice.listen() else null
+        try {
+            while (words != null) {
+                aloud(words)
+                words = if (view.value.choices.keepListening) voice.listen() else null
+            }
+        } finally {
+            spokenUntil = SystemClock.elapsedRealtime()
         }
     }
 
@@ -157,7 +191,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private fun awaited(now: View): String? {
         val wanted = when (now.choices.wake) {
             Wake.NEVER -> false
-            Wake.ON_SCREEN -> now.onScreen
+            Wake.ON_SCREEN -> now.onScreen || now.bubble && now.awake
             Wake.ALWAYS -> now.awake
         }
         return now.choices.wakeWords.takeIf { wanted && now.doing.isEmpty() && Access.MICROPHONE in now.granted }
@@ -167,7 +201,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private suspend fun waitFor(words: String) {
         try {
             val coming = voice.listenAfter(words, ::comeForward) ?: return
-            ask { talk(voice.text(coming)) }.join()
+            converse { voice.text(coming) }.join()
         } catch (problem: Problem) {
             notice(problem.message)
             delay(REST_MS)
@@ -177,14 +211,35 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Has the server get ready to listen and speak, while the person is still talking. */
     private fun warmUp() = listOfNotNull(Use.HEAR, Use.SPEAK.takeIf { view.value.choices.speakReplies }).forEach { use -> run { upkeep.warmUp(use) } }
 
+    /** The wake word was heard: over another app, the bubble is enough when it may be there. */
     private fun comeForward() {
         warmUp()
         go(Page.HOME)
-        if (!view.value.onScreen) phone.show()
+        if (view.value.onScreen) return
+        if (Access.BUBBLE in phone.granted) view.update { it.copy(bubble = true) } else phone.show()
     }
 
-    /** Stays in the background only for the wake word. */
-    private fun stay() = modules.presence.use { if (view.value.choices.wake == Wake.ALWAYS && Access.MICROPHONE in phone.granted) it.stay() else it.leave() }
+    /** Stays in the background only for the wake word and for the bubble. */
+    private fun stay() = modules.presence.use {
+        val waits = view.value.choices.wake == Wake.ALWAYS
+        when {
+            Access.MICROPHONE !in phone.granted || !waits && !view.value.bubble -> it.leave()
+            view.value.onScreen -> it.stay(waits)
+        }
+    }
+
+    private suspend fun showBubble(shown: Boolean) = withContext(Dispatchers.Main) {
+        try {
+            modules.bubble.use { if (shown) it.show() else it.hide() }
+        } catch (problem: Problem) {
+            notice(problem.message)
+        }
+    }
+
+    private fun leaveBubble() {
+        view.update { it.copy(bubble = false) }
+        stay()
+    }
 
     /** What is being downloaded: its name and percentage. It is looked at again whenever the launcher comes to the screen, as Android may have refused before. */
     private data class Carried(val download: Pair<String, Int>?, val onScreen: Boolean)
@@ -260,5 +315,6 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private companion object {
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L
+        const val MOMENT_MS = 3_000L
     }
 }

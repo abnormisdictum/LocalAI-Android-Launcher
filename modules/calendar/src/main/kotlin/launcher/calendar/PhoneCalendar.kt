@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.provider.CalendarContract
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -22,8 +23,8 @@ import launcher.contracts.Problem
 /** Reads the calendars on the phone, and adds to one. It never changes, deletes or shares what is there. */
 class PhoneCalendar(private val context: Context) {
 
-    /** Every calendar that apps put into Android's shared store, the ones the person uses most likely first. */
-    fun all(): List<OwnCalendar> = allowed { read(Calendars.CONTENT_URI, ABOUT, null, "${Calendars.VISIBLE} DESC, ${Calendars.IS_PRIMARY} DESC, ${Calendars._ID}", ::calendar) }
+    /** Every calendar that apps put into Android's shared store, those of one account together. */
+    fun all(): List<OwnCalendar> = allowed { read(Calendars.CONTENT_URI, ABOUT, null, "${Calendars.ACCOUNT_TYPE}, ${Calendars.ACCOUNT_NAME}, ${Calendars._ID}", ::calendar) }
 
     /** What is on in [days], in all calendars but those in [without], the earliest first. What the person declined is left out. */
     fun on(days: Days, without: Set<Long>): List<Appointment> = allowed {
@@ -57,7 +58,10 @@ class PhoneCalendar(private val context: Context) {
         return Appointment(row.getString(0)?.ifBlank { null } ?: "Busy", time(row.getLong(1), allDay), time(row.getLong(2), allDay), allDay, row.getString(4).orEmpty())
     }
 
-    private fun calendar(row: Cursor) = OwnCalendar(row.getLong(0), row.getString(1).orEmpty(), row.getString(2).orEmpty(), synced = row.getInt(3) == 1, writable = row.getInt(4) >= Calendars.CAL_ACCESS_CONTRIBUTOR)
+    private fun calendar(row: Cursor) = OwnCalendar(row.getLong(0), row.getString(1).orEmpty(), row.getString(2).orEmpty(), synced = row.getInt(3) == 1, writable = row.getInt(4) >= Calendars.CAL_ACCESS_CONTRIBUTOR, source = sourceOf(row.getString(5).orEmpty()))
+
+    /** The name people know for a kind of account. */
+    private fun sourceOf(kind: String) = SOURCES.entries.find { kind.startsWith(it.key) }?.value ?: kind
 
     private fun <T> read(address: Uri, columns: Array<String>, which: String?, order: String, row: (Cursor) -> T): List<T> {
         val cursor = context.contentResolver.query(address, columns, which, null, order) ?: throw Problem("Android's calendar store isn't answering.")
@@ -79,6 +83,7 @@ class PhoneCalendar(private val context: Context) {
 
     private companion object {
         val COLUMNS = arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION, Instances.CALENDAR_ID)
-        val ABOUT = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.SYNC_EVENTS, Calendars.CALENDAR_ACCESS_LEVEL)
+        val ABOUT = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.SYNC_EVENTS, Calendars.CALENDAR_ACCESS_LEVEL, Calendars.ACCOUNT_TYPE)
+        val SOURCES = mapOf("bitfire.at.davdroid" to "DAVx⁵", "com.google" to "Google", CalendarContract.ACCOUNT_TYPE_LOCAL to "Only on this phone")
     }
 }

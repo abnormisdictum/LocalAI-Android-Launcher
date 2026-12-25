@@ -38,7 +38,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         is Action.SendText -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.WriteWhatsApp -> person(action.to, aloud).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
         is Action.Reply -> messageFrom(action.to.from).let { to -> if (action.language.isEmpty()) action.copy(to = to) else action.copy(to = to, text = translate(action.text, action.language), original = action.text) }
-        is Action.AddAppointment -> { need(Access.CALENDAR, "use your calendar"); action.copy(calendar = calendarToFill()) }
+        is Action.AddAppointment -> { need(Access.CALENDAR, "use your calendar"); action.copy(calendar = calendarToFill(aloud)) }
         else -> action
     }
 
@@ -79,7 +79,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.ClearNotifications -> { val some = alerts(action.from); modules.notifications.use { it.clear(some) } }
             is Action.Reply -> modules.notifications.use { it.reply(action.to, action.text) }
             is Action.ReadCalendar -> return calendar(action.days)
-            is Action.AddAppointment -> modules.calendar.use { it.add(action.what, action.calendar ?: calendarToFill()) }
+            is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
             is Action.MissedCalls -> return missedCalls()
             is Action.SearchKnowledge -> return knowledge(action.words)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
@@ -123,8 +123,18 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         return agenda(on, days, LocalDate.now()) + if (on.isEmpty()) " I looked in: ${read.joinToString { it.name }}." else ""
     }
 
-    /** The calendar that a new appointment goes to: the first of the person's that takes any. */
-    private fun calendarToFill(): OwnCalendar = calendars().find { it.writable } ?: throw Problem("There is no calendar on this phone that the launcher can add to. See Settings, Calendars.")
+    /** The calendar that new appointments go to: the person's choice, which is asked for once and kept. */
+    private suspend fun calendarToFill(aloud: Boolean): OwnCalendar {
+        val fit = calendars().filter { it.writable }
+        val chosen = modules.settings.use { it.read() }.calendarToFill
+        fit.find { it.id == chosen }?.let { return it }
+        if (fit.isEmpty()) throw Problem("There is no calendar on this phone that the launcher can add to. See Settings, Calendars.")
+        if (fit.size == 1) return fit.single()
+        val few = fit.take(MOST_CHOICES)
+        val picked = consent.choose("Which calendar do new events go to?", few.map { "${it.name}, ${it.source}" }, aloud) ?: throw Problem("OK, I won't.")
+        upkeep.choose { it.copy(calendarToFill = few[picked].id) }
+        return few[picked]
+    }
 
     private fun calendars() = calendarsOff().let { off -> modules.calendar.use { it.all() }.filter { it.id !in off } }
 

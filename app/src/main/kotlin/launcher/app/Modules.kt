@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
+import launcher.bubble.Bubble
 import launcher.calendar.PhoneCalendar
 import launcher.calls.Calls
 import launcher.catalogue.Catalogue
@@ -15,6 +16,7 @@ import launcher.chats.Chats
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
+import launcher.contracts.Event
 import launcher.contracts.Mind
 import launcher.contracts.PhoneUse
 import launcher.contracts.Shortcut
@@ -24,6 +26,7 @@ import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
 import launcher.downloads.Downloads
+import launcher.drawing.bubbleView
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
@@ -42,7 +45,7 @@ import launcher.translator.Translator
 import launcher.widgets.Widgets
 
 /** Every module, each in its own [Slot]. This is the only place that knows how they are made and what each is handed. */
-class Modules(context: Context, private val view: MutableStateFlow<View>) {
+class Modules(context: Context, private val view: MutableStateFlow<View>, on: (Event) -> Unit) {
     /** What apps offer, as of the last scan. */
     @Volatile var shortcuts: List<Shortcut> = emptyList()
 
@@ -72,6 +75,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>) {
     val notifications = slot("Notifications") { Notifications(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
+    val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { bubbleView(context, view, on) } }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
 

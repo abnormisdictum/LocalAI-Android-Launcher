@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, OFFLINE, CHATS, CALENDARS, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HOME_APP }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -34,6 +34,9 @@ data class View(
     /** Whether the launcher is on the screen, and whether the phone is unlocked and in use. */
     val onScreen: Boolean = false,
     val awake: Boolean = true,
+    /** Whether the assistant floats over another app, and on which side. */
+    val bubble: Boolean = false,
+    val bubbleLeft: Boolean = false,
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
     val calendars: List<OwnCalendar> = emptyList(),
@@ -52,6 +55,10 @@ sealed interface Event {
     data class Pick(val index: Int) : Event
     data class Go(val page: Page) : Event
     data object NewChat : Event
+    data object CloseBubble : Event
+
+    /** From the bubble to the whole launcher. */
+    data object ComeBack : Event
     data object ReadNotice : Event
     data class Open(val app: App) : Event
     data class LongPress(val app: App) : Event

@@ -63,17 +63,18 @@ class FakeContacts(private vararg val people: Pair<String, String>) : ContentPro
 
 fun know(vararg people: Pair<String, String>) = ShadowContentResolver.registerProviderInternal("com.android.contacts", FakeContacts(*people).apply { onCreate() })
 
-/** Two calendars, and the appointments that are put into it. */
+/** Three calendars, and the appointments that are put into it. */
 class FakeCalendar : ContentProvider() {
     val kept = CopyOnWriteArrayList<ContentValues>()
 
     /** Which rows it was asked for. */
     val asked = CopyOnWriteArrayList<String>()
 
-    /** As DAVx5 leaves them: one is marked as hidden, and one can only be read. */
-    private val calendars = listOf(
-        mapOf("_id" to 4L, "calendar_displayName" to "Holidays", "account_name" to "me@home", "sync_events" to 1, "calendar_access_level" to 200),
-        mapOf("_id" to 5L, "calendar_displayName" to "Personal", "account_name" to "me@home", "sync_events" to 1, "calendar_access_level" to 700, "visible" to 0),
+    /** Google's, and what DAVx5 leaves: one is marked as hidden, and one can only be read. */
+    var calendars = listOf(
+        mapOf("_id" to 1L, "calendar_displayName" to "me@gmail.com", "account_name" to "me@gmail.com", "account_type" to "com.google", "sync_events" to 1, "calendar_access_level" to 700),
+        mapOf("_id" to 4L, "calendar_displayName" to "Holidays", "account_name" to "me@home", "account_type" to "bitfire.at.davdroid", "sync_events" to 1, "calendar_access_level" to 200),
+        mapOf("_id" to 5L, "calendar_displayName" to "Personal", "account_name" to "me@home", "account_type" to "bitfire.at.davdroid", "sync_events" to 1, "calendar_access_level" to 700, "visible" to 0),
     )
 
     override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = MatrixCursor(columns!!).apply {

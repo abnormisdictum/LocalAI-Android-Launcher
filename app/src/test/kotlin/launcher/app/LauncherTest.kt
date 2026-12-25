@@ -12,11 +12,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -81,6 +84,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkInfo
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 
@@ -250,6 +254,8 @@ class LauncherTest {
             fake.wants("add_to_calendar", "title" to title, "day" to "tomorrow", "time" to time)
             fake.says("Added.")
             type("I need to be reminded of something, $title")
+            // It never takes Google's just because that comes first: it asks, once.
+            if (title == "Dentist") { asked("Which calendar do new events go to?"); picture("calendar-which"); rule.onNodeWithText("Personal, DAVx⁵", substring = true).performClick() }
             asked("Add this to your calendar?")
             assertTrue(calendar.kept.none { it.getAsString("title") == title })
             picture("calendar-$title")
@@ -261,10 +267,12 @@ class LauncherTest {
         assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
         assertTrue("no calendar may be skipped unseen", calendar.asked.none { "visible" in it })
         app.orchestrator.on(Event.Go(Page.CALENDARS))
-        waitFor("the calendars") { view.calendars.map { it.name } == listOf("Holidays", "Personal") }
+        waitFor("the calendars") { view.calendars.map { it.name } == listOf("me@gmail.com", "Holidays", "Personal") && view.choices.calendarToFill == 5L }
         picture("calendars")
+        rule.onNodeWithText("me@gmail.com").performClick()
+        waitFor("Google's off") { view.choices.calendarsOff == setOf(1L) }
         rule.onNodeWithText("Personal").performClick()
-        waitFor("one less") { view.choices.calendarsOff == setOf(5L) }
+        waitFor("one less") { view.choices.calendarsOff == setOf(1L, 5L) }
         app.orchestrator.on(Event.Go(Page.HOME))
         type("What's on tomorrow?")
         waitFor("an empty day") { view.lines.last().text.endsWith("nothing in your calendar. I looked in: Holidays.") }
@@ -446,9 +454,9 @@ class LauncherTest {
         fake.answers["GET /v1/audio/voices"] = """{"data":[{"model":"omnivoice","voices":[{"name":"serena","gender":"female"}]},{"model":"other","voices":[{"name":"bob"}]}]}"""
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("the voices") { view.check.voices.size == 2 }
-        rule.onNodeWithText("The server's choice ▾").performScrollTo()
+        rule.onNodeWithText("The server's choice").performScrollTo()
         picture("voice")
-        rule.onNodeWithText("The server's choice ▾").performClick()
+        rule.onNodeWithText("The server's choice").performClick()
         rule.onNodeWithText("serena (female)").performClick()
         rule.onNodeWithText("bob").assertDoesNotExist()
         waitFor("the voice") { view.choices.voice == "serena" }
@@ -480,12 +488,12 @@ class LauncherTest {
     @Test fun `the length of a chat is chosen from a list, or typed in hours`() {
         open()
         app.orchestrator.on(Event.Go(Page.CHATS))
-        rule.onNodeWithText("1 day ▾").performClick()
+        rule.onNodeWithText("1 day").performClick()
         rule.onNodeWithText("15 minutes").assertExists()
         picture("chats-list")
         rule.onNodeWithText("5 days").performClick()
         waitFor("five days") { view.choices.chatMinutes == 5 * 24 * 60 }
-        rule.onNodeWithText("5 days ▾").performClick()
+        rule.onNodeWithText("5 days").performClick()
         rule.onNodeWithText("Custom").performClick()
         rule.onNodeWithText("Hours").performTextReplacement("1.5")
         waitFor("an hour and a half") { view.choices.chatMinutes == 90 }
@@ -536,20 +544,25 @@ class LauncherTest {
         fake.answers["GET /api/chats/files?path=%2FModels"] = """{"entries":[{"name":"Tiny.gguf","path":"/Models/Tiny.gguf","kind":"file","size":10},{"name":"notes.txt"}]}"""
         fake.answers["GET /api/chats/files/content?path=%2FModels%2FTiny.gguf"] = "GGUF model"
         open()
-        app.orchestrator.on(Event.Go(Page.OFFLINE))
+        app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("the server's models") { view.offline.onServer.map { it.name } == listOf("Tiny.gguf") }
         assertTrue(view.offline.kept.isEmpty())
         assertTrue(fake.asked.none { "content" in it.first })
         picture("offline")
+        rule.onNodeWithText("Other models for this phone").performScrollTo().performClick()
         rule.onNodeWithText("Tiny.gguf").performScrollTo().performClick()
         waitFor("the model") { view.offline.kept.map { it.name } == listOf("Tiny") && view.offline.downloads.isEmpty() }
         assertTrue("ready" in view.notice)
-        rule.onAllNodesWithText("This phone")[0].performScrollTo().performClick()
+        rule.onAllNodesWithText("Done by")[0].performScrollTo().performClick()
+        picture("models-who")
+        rule.onNodeWithText("This phone").performClick()
         waitFor("the choice, for this use only") { view.choices.phoneUse == mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.NEVER, Use.SPEAK to PhoneUse.NEVER) }
-        rule.onAllNodesWithText("This phone")[1].performScrollTo().performClick()
-        waitFor("words about the missing model") { rule.onAllNodesWithText("no model for this on your phone", substring = true).fetchSemanticsNodes().size == 1 }
+        rule.onAllNodesWithText("Done by")[1].performScrollTo().performClick()
+        rule.onAllNodesWithText("This phone").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
+        waitFor("words about the missing model") { rule.onAllNodesWithText("None yet", substring = true).fetchSemanticsNodes().size == 1 }
         picture("offline-kept")
-        rule.onNodeWithText("Remove").performScrollTo().performClick()
+        rule.onNodeWithText("Tiny, ", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Remove Tiny").performClick()
         waitFor("nothing left") { view.offline.kept.isEmpty() }
     }
 
@@ -557,7 +570,7 @@ class LauncherTest {
         choices = choices.copy(anyNetwork = true)
         fake.answers["GET /tiny"] = "GGUF model"
         open()
-        app.orchestrator.on(Event.Go(Page.OFFLINE))
+        app.orchestrator.on(Event.Go(Page.TALKING))
         listOf("missing", "tiny").forEach { app.orchestrator.on(Event.Fetch(Offer(it, fake.address + "/" + it))) }
         waitFor("the second one") { view.offline.kept.map { it.name } == listOf("tiny") && view.offline.downloads.size == 1 }
         assertEquals("missing", view.offline.downloads.single().offer.name)
@@ -566,6 +579,52 @@ class LauncherTest {
         app.view.value = view.run { copy(offline = offline.copy(downloads = offline.downloads.take(1))) }
         app.orchestrator.on(Event.StopFetch(view.offline.downloads.single().offer))
         waitFor("an empty list") { view.offline.downloads.isEmpty() }
+    }
+
+    /** Talks to the launcher, as the microphone and the server's ear would, and has another app cover it before the answer is there. */
+    private fun coveredWhileAnswering() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        choices = choices.copy(speakReplies = false)
+        fake.wants("call", "person" to "Dad")
+        fake.says("OK.")
+        open()
+        app.orchestrator.converse { "Get me my father, please" }
+        asked("Call Dad?")
+        while (shadowOf(app as Application).nextStoppedService != null) { /* from before the conversation */ }
+        app.orchestrator.hidden()
+    }
+
+    /** As [picture], of the bubble's own window. */
+    private fun bubblePicture(name: String) {
+        rule.waitForIdle()
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        val window = (rule.onAllNodes(isRoot())[1].fetchSemanticsNode().root as ViewRootForTest).view.rootView
+        val picture = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+        rule.runOnIdle { window.draw(Canvas(picture)) }
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun `a conversation goes on in a bubble over other apps, until it is closed`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        coveredWhileAnswering()
+        assertTrue("the service has to start at once", shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("StayingService") == true)
+        waitFor("the bubble, with the question") { view.bubble && rule.onAllNodesWithText("Call Dad?").fetchSemanticsNodes().size == 2 }
+        bubblePicture("bubble-question")
+        app.view.value = view.run { copy(card = null, doing = "", writing = "Opening Firefox. What would you like to look up there?") }
+        bubblePicture("bubble-answer")
+        app.view.value = view.run { copy(listening = true, loudness = 0.1f, writing = "") }
+        bubblePicture("bubble-listening")
+        app.view.value = view.copy(listening = false)
+        app.orchestrator.on(Event.CloseBubble)
+        waitFor("its end") { !view.bubble && view.card == null && shadowOf(app as Application).nextStoppedService != null }
+    }
+
+    @Test fun `without leave for a bubble, the answer is still finished`() {
+        coveredWhileAnswering()
+        assertFalse(view.bubble)
+        assertNull(shadowOf(app as Application).nextStoppedService)
+        app.orchestrator.on(Event.Answer(false))
+        waitFor("the end of the service") { view.doing.isEmpty() && shadowOf(app as Application).nextStoppedService != null }
     }
 
     @Test fun `the launcher keeps running while it downloads`() {

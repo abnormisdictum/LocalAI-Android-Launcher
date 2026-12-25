@@ -10,7 +10,8 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
 - **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
-- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them.
+- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
+- **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
@@ -22,7 +23,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ### Server or phone
 
-Thinking, listening and the voice each have their own choice in Settings, Server or phone: your server, your server and then the phone when it is away, or this phone. The phone needs a model for each, which you download on the same page. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on while you use other apps or the screen is off, and by themselves after a restart.
+Thinking, listening and the voice each have their own choice in Settings, Models and voice: your server, your server and then the phone when it is away, or this phone. The phone needs a model for each, which you download on the same page. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on while you use other apps or the screen is off, and by themselves after a restart.
 
 | For | Tried with the launcher | Download |
 |---|---|---|
@@ -65,13 +66,14 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `security` | What needs a yes, and hiding login codes |
 | `communication` | The question on screen and its answer |
 | `drawing` | Every screen and theme |
+| `bubble` | The window that floats over other apps |
 | `sound` | Microphone and speaker |
 | `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
 | `downloads` | The download manager: one download at a time, the others queue |
 | `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |
-| `presence` | Stays running for the wake word and for downloads, and knows whether the phone is in use |
+| `presence` | Stays running for the wake word, a conversation over other apps and downloads, and knows whether the phone is in use |
 | `contacts`, `calls`, `texts`, `notifications`, `calendar`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
 

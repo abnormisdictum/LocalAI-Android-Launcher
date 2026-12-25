@@ -63,7 +63,7 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
 
     private suspend fun ready(name: String, use: Use) {
         look()
-        if (modules.settings.use { it.read() }.phoneUse[use] == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” above it.") } }
+        if (modules.settings.use { it.read() }.phoneUse[use] == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” in Settings, Models and voice.") } }
     }
 
     private fun show(change: (Offline) -> Offline) = modules.communication.use { talk -> talk.show { it.copy(offline = change(it.offline)) } }

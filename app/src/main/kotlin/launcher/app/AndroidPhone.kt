@@ -56,6 +56,7 @@ class AndroidPhone(private val context: Context) : Phone {
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
+            Access.BUBBLE -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
             else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         }
         return has(access)
@@ -85,6 +86,7 @@ class AndroidPhone(private val context: Context) : Phone {
 
     private fun has(access: Access) = when (access) {
         Access.BRIGHTNESS -> Settings.System.canWrite(context)
+        Access.BUBBLE -> Settings.canDrawOverlays(context)
         Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
         else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
     }
@@ -103,7 +105,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
-        Access.BRIGHTNESS, Access.NOTIFICATIONS -> emptyList()
+        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE -> emptyList()
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */

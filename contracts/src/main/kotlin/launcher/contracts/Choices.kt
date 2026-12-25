@@ -39,4 +39,6 @@ data class Choices(
     val saveCommands: Boolean = false,
     /** The calendars that the launcher leaves out, by number. */
     val calendarsOff: Set<Long> = emptySet(),
+    /** The calendar that new appointments go to; null until the person chose one. */
+    val calendarToFill: Long? = null,
 )
