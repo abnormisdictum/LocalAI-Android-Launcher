@@ -1,7 +1,6 @@
 package launcher.drawing
 
-import android.content.Context
-import android.view.View as AndroidView
+import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,16 +48,17 @@ import kotlinx.coroutines.flow.StateFlow
 import launcher.contracts.Event
 import launcher.contracts.View
 
-/** The assistant as a bubble over other apps, drawn from [views] as the pages are. */
-fun bubbleView(context: Context, views: StateFlow<View>, on: (Event) -> Unit): AndroidView = ComposeView(context).apply {
+/** Puts the assistant into [window], as a bubble over other apps, drawn from [views] as the pages are. */
+fun fillBubble(window: ViewGroup, views: StateFlow<View>, on: (Event) -> Unit) {
+    // Compose looks for these at the top of the window, where an activity would have put them.
     val life = AlwaysOn()
-    setViewTreeLifecycleOwner(life)
-    setViewTreeSavedStateRegistryOwner(life)
-    setContent {
+    window.setViewTreeLifecycleOwner(life)
+    window.setViewTreeSavedStateRegistryOwner(life)
+    window.addView(ComposeView(window.context).apply { setContent {
         val view by views.collectAsState()
         val palette = palette(view.choices.theme, isSystemInDarkTheme(), LocalContext.current)
         MaterialTheme(scheme(palette)) { CompositionLocalProvider(LocalPalette provides palette) { BubbleOnScreen(view, on) } }
-    }
+    } })
 }
 
 /** What an activity normally tells its views: that they are in use. A bubble is, as long as it is there. */

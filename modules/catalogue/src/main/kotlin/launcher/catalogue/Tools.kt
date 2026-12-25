@@ -35,7 +35,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day.", mapOf("time" to "The time as the user said it, such as 7:30 pm or a quarter to seven", "label" to "What it is for"), setOf("label")), ::alarm),
         Offer(Tool("navigate", "Show the way to a place in the maps app.", mapOf("place" to "An address or place name; home for the user's home"))) { Action.Navigate(need(it, "place")) },
         Offer(Tool("play", "Play music.", mapOf("what" to "A song, artist or mood", "app" to "The music app, when the user names one"), setOf("app"))) { values -> Action.Play(need(values, "what"), values["app"]?.ifBlank { null }?.let(::app)) },
-        Offer(Tool("search_web", "Open a web search in the user's browser. You don't see the results.", mapOf("words" to "What to search for"))) { Action.SearchWeb(need(it, "words")) },
+        Offer(Tool("search_web", "Open a web search in the user's browser. Only when the user asks for the browser or for a web search: you don't see the results. Answer questions yourself.", mapOf("words" to "What to search for"))) { Action.SearchWeb(need(it, "words")) },
         Offer(Tool("search_knowledge", "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "What to look for"))) { Action.SearchKnowledge(need(it, "words")) },
         Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "The text", "language" to "The language to translate into, in English"))) { Action.Translate(need(it, "text"), need(it, "language")) },
         Offer(Tool("read_messages", "Read the latest text messages (SMS).", mapOf("person" to "Only those from this person"), setOf("person"))) { Action.ReadTexts(it["person"].orEmpty()) },
@@ -55,13 +55,15 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         ),
     )
 
+    private val agents = Offer(agentTool("")) { Action.AskAgent(need(it, "question")) }
+
     val all: List<Tool> = offers.map(Offer::tool)
 
     /** The few that a small model on the phone chooses well from, and that need no server. */
     val few: List<Tool> = all.filter { it.name in FEW }
 
     /** The action that [call] asks for; a [Problem] tells the model what is wrong with it. */
-    fun action(call: ToolCall): Action = (offers.find { it.tool.name == call.tool } ?: throw Problem("There is no tool ${call.tool}.")).action(call.values)
+    fun action(call: ToolCall): Action = ((offers + agents).find { it.tool.name == call.tool } ?: throw Problem("There is no tool ${call.tool}.")).action(call.values)
 
     private fun message(values: Map<String, String>): Action {
         return if (values["app"].equals("whatsapp", ignoreCase = true)) Action.WriteWhatsApp(person(values), need(values, "message"), language(values))
@@ -109,6 +111,9 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
         val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "read_notifications", "phone_setting", "read_calendar", "add_to_calendar")
     }
 }
+
+/** For asking the agent called [name], which the person made on the server. */
+internal fun agentTool(name: String) = Tool("ask_agent", "Ask $name, the user's agent on their server, and get its answer. It can search the web and use the user's files, Knowledge and other tools there. Use it for questions about facts, news, weather, places or the user's files.", mapOf("question" to "The whole question, with all it needs to know: it doesn't see this chat"))
 
 /** What the model calls a shortcut by. */
 internal fun idOf(shortcut: Shortcut) = shortcut.app.id + "/" + shortcut.id

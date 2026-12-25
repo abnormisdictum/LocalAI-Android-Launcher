@@ -93,10 +93,10 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (!conversing()) return
         try {
             modules.presence.use { it.stay(waits = view.value.choices.wake == Wake.ALWAYS) }
-            view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
         } catch (problem: Problem) {
             notice(problem.message)
         }
+        view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
         run { while (request?.isActive == true) request?.join(); stay() }
     }
 
@@ -252,7 +252,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
-        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId) }
+        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agentChat = if (choices.agent == now.agent) now.agentChat else "", agentChatAt = now.agentChatAt) }
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
         if (choices.wake == Wake.ALWAYS) phone.allow(Access.NOTIFY)

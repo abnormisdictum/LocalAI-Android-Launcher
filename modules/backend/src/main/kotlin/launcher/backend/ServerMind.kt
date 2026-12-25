@@ -45,7 +45,7 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
     }
 
     /** LocalAI doesn't say why a voice failed, so this says what to look at. */
-    private fun silent(problem: Problem) = if (problem.unreachable) problem else Problem("Your server's voice model made no sound. Some need the name of a voice: see Settings, Talking. (${problem.message})", cause = problem)
+    private fun silent(problem: Problem) = if (problem.unreachable) problem else Problem("Your server's voice model made no sound. Some need the name of a voice: see Settings, Models and voice. (${problem.message})", cause = problem)
 
     private suspend fun speak(model: String, text: String, stream: Boolean, onSound: (Sound) -> Unit) {
         val request = JSONObject().put("model", model).put("input", text).put("response_format", "wav").put("stream", stream)

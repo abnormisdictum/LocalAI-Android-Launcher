@@ -53,6 +53,9 @@ sealed interface Action {
     /** [calendar] is the one it goes to, once that is known. */
     data class AddAppointment(val what: Appointment, val calendar: OwnCalendar? = null) : Action
     data class SearchKnowledge(val words: String) : Action
+
+    /** Asks the person's agent on the server, which can search and use files there. */
+    data class AskAgent(val question: String) : Action
     data class FindAppActions(val words: String) : Action
 }
 
@@ -64,6 +67,9 @@ sealed interface Verdict {
     data object Ask : Verdict
     data class No(val why: String) : Verdict
 }
+
+/** Whose words a chat has taken in: only the person's own, a stranger's from the web, or private ones from this phone. */
+enum class Whose { OWN, STRANGE, PRIVATE }
 
 /** The access Android asks the person about, for one feature each. */
 enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY, CALENDAR, NOTIFICATIONS, BUBBLE }

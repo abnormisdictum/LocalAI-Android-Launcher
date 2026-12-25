@@ -2,17 +2,19 @@ package launcher.security
 
 import launcher.contracts.Action
 import launcher.contracts.Verdict
+import launcher.contracts.Whose
 
 /**
  * Decides whether an action may be done, by fixed rules. The model has no say in it: it can't make an
  * action safer than it is.
  */
 class Security {
-    /** [locked] is whether the phone is locked; [readPrivate] whether this request has read texts, notifications, calls or the calendar, which may hold a stranger's words. */
-    fun check(action: Action, locked: Boolean, readPrivate: Boolean): Verdict = when {
+    /** [locked] is whether the phone is locked; [words] is whose words are behind the wish: those of others may hold a stranger's orders. */
+    fun check(action: Action, locked: Boolean, words: Whose): Verdict = when {
         locked -> Verdict.No("Unlock your phone first.")
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
-        readPrivate && leavesTheLauncher(action) -> Verdict.Ask
+        words != Whose.OWN && leavesTheLauncher(action) -> Verdict.Ask
+        words == Whose.PRIVATE && action is Action.AskAgent -> Verdict.Ask
         else -> Verdict.Go
     }
 
@@ -27,8 +29,12 @@ class Security {
         else -> false
     }
 
-    /** Whether what [action] gives back holds words of other people. */
-    fun readsPrivate(action: Action) = action is Action.ReadTexts || action is Action.ReadNotifications || action is Action.MissedCalls || action is Action.ReadCalendar
+    /** Whose words are in what [action] gives back. */
+    fun wordsOf(action: Action): Whose = when (action) {
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.MissedCalls, is Action.ReadCalendar -> Whose.PRIVATE
+        is Action.AskAgent -> Whose.STRANGE
+        else -> Whose.OWN
+    }
 
     /** [text] with login codes hidden, when it looks like a message that brings one. */
     fun hideCodes(text: String): String = if (CODE_WORDS.containsMatchIn(text)) text.replace(CODE, "[code hidden]") else text

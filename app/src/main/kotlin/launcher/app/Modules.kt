@@ -5,6 +5,7 @@ import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
@@ -26,7 +27,7 @@ import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import launcher.deeplink.DeepLinks
 import launcher.downloads.Downloads
-import launcher.drawing.bubbleView
+import launcher.drawing.fillBubble
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
@@ -54,6 +55,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
+    val agents = slot("Agent on your server") { Agents(wire) }
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse.getValue(it) } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
@@ -64,7 +66,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val wakeWord = slot("Wake word") { WakeWord(context.assets) }
     val presence = slot("Staying awake") { Presence(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
-    val catalogue = slot("Actions") { Catalogue({ view.value.apps }) { shortcuts } }
+    val catalogue = slot("Actions") { Catalogue({ view.value.apps }, agent = { view.value.choices.agent?.name.orEmpty() }) { shortcuts } }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
     val links = slot("App links") { DeepLinks(context) }
@@ -75,7 +77,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val notifications = slot("Notifications") { Notifications(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
-    val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { bubbleView(context, view, on) } }
+    val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { window -> fillBubble(window, view, on) } }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
 
