@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -20,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Access
 import launcher.contracts.Event
@@ -66,13 +67,13 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
 internal fun ServerPage(view: View, on: (Event) -> Unit) = PageOf("Connect to LocalAI", { on(Event.Go(Page.SETTINGS)) }) {
     val saved = view.choices.server
     var address by remember(saved) { mutableStateOf(saved?.address ?: "https://") }
-    var key by remember(saved) { mutableStateOf(saved?.apiKey.orEmpty()) }
+    val key = remember(saved) { TextFieldState(saved?.apiKey.orEmpty()) }
     var plain by remember(saved) { mutableStateOf(saved?.plainAllowed ?: false) }
     Words("This is the only server the launcher ever talks to.")
     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-    OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("API key, if your server has one") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+    OutlinedSecureTextField(key, Modifier.fillMaxWidth(), label = { Text("API key, if your server has one") })
     if (address.trim().startsWith("http://")) PlainWarning(plain) { plain = it }
-    WideButton(if (view.check.busy) "Connecting" else "Connect", Modifier.fillMaxWidth(), strong = true) { if (!view.check.busy) on(Event.Connect(Server(address.trim(), key.trim(), plain))) }
+    WideButton(if (view.check.busy) "Connecting" else "Connect", Modifier.fillMaxWidth(), strong = true) { if (!view.check.busy) on(Event.Connect(Server(address.trim(), key.text.trim().toString(), plain))) }
     if (view.check.problem.isNotEmpty()) Text(view.check.problem, style = Type.body, color = LocalPalette.current.accent)
     if (view.check.models.isNotEmpty()) Words("Connected. Your chats go to a project called Launcher on your server.")
 }

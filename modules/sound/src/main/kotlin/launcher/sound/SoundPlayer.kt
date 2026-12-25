@@ -25,7 +25,7 @@ internal suspend fun playSentence(pieces: Flow<Sound>) = withContext(Dispatchers
                 speaker?.finish()
                 speaker = Speaker(piece.rate)
             }
-            speaker?.play(piece.samples)
+            speaker.play(piece.samples)
         }
         speaker?.finish()
     } finally {
