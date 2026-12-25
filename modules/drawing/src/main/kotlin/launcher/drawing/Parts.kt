@@ -108,6 +108,10 @@ internal fun SettingRow(title: String, detail: String, onClick: () -> Unit, righ
     }
 }
 
+/** The heading of a part of a page. */
+@Composable
+internal fun Title(text: String) = Text(text, Modifier.semantics { heading() }, style = Type.answer, color = LocalPalette.current.ink)
+
 @Composable
 internal fun Words(text: String) = Text(text, style = Type.body, color = LocalPalette.current.soft)
 

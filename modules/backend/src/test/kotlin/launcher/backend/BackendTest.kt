@@ -16,6 +16,7 @@ import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
+import launcher.contracts.firstFor
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -162,8 +163,26 @@ class BackendTest {
             "GET /v1/audio/voices" to """{"data":[{"model":"qwen","voices":[{"name":"serena","gender":"female"},{"name":"aiden"}]}]}""",
             "GET /api/voice-profiles" to """{"data":[{"id":"v","name":"Ana","voice":"localai://voice-profiles/v"}]}""",
         )
-        assertEquals(listOf(ServerVoice("serena", "serena (female)", "qwen"), ServerVoice("aiden", "aiden", "qwen"), ServerVoice("localai://voice-profiles/v", "Ana")), Library(wire).voices())
-        assertEquals(emptyList<ServerVoice>(), Library(wire()).voices())
+        assertEquals(listOf(ServerVoice("serena", "serena (female)", "qwen"), ServerVoice("aiden", "aiden", "qwen"), ServerVoice("localai://voice-profiles/v", "Ana")), Library(wire).voices(emptyList()))
+        assertEquals(emptyList<ServerVoice>(), Library(wire()).voices(emptyList()))
+    }
+
+    @Test fun `names the voices of a model that is silent without one`() = runBlocking {
+        val voices = Library(wire()).voices(listOf(Model("Qwen3-TTS-CPP-CustomVoice", setOf(Use.SPEAK)), Model("omnivoice", setOf(Use.SPEAK))))
+        assertEquals("serena", voices.firstFor("Qwen3-TTS-CPP-CustomVoice"))
+        assertEquals("", voices.firstFor("omnivoice"))
+    }
+
+    @Test fun `a voice that gives a header and no sound is a problem that says what to do`() {
+        // As Qwen3-TTS CustomVoice answers a request without a voice.
+        val wire = object : Wire {
+            override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T {
+                if (!JSONObject(request.body!!.decodeToString()).getBoolean("stream")) throw Refused(500, """{"error":{"message":"synthesis failed"}}""")
+                return read(encodeWav(Sound(FloatArray(0), 24_000)).also { it.fill(-1, 40, 44) }.inputStream())
+            }
+        }
+        val problem = assertThrows(Problem::class.java) { runBlocking { spoken(ServerMind(wire, models)) } }
+        assertTrue(problem.message, "name of a voice" in problem.message && "synthesis failed" in problem.message)
     }
 
     @Test fun `finds the Launcher project again after it was renamed`() = runBlocking {

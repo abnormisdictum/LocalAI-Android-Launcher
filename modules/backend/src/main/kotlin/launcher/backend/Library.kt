@@ -22,8 +22,12 @@ class Library(private val wire: Wire) {
         .filterNot { it.optBoolean("disabled") }
         .map { Model(it.getString("id"), uses(it.optJSONArray("capabilities").texts())) }
 
-    /** The voices that the server names. Choosing from a list is only a help, so a server without one has none. */
-    suspend fun voices(): List<ServerVoice> = list("/v1/audio/voices").flatMap(::voicesOf) + list("/api/voice-profiles").map { ServerVoice(it.getString("voice"), it.text("name")) }
+    /** The voices for [models]. Choosing from a list is only a help, so a server that names none is no problem. */
+    suspend fun voices(models: List<Model>): List<ServerVoice> =
+        list("/v1/audio/voices").flatMap(::voicesOf) + models.filter { CUSTOM_VOICE in it.id.lowercase() }.flatMap(::qwenVoices) + list("/api/voice-profiles").map { ServerVoice(it.getString("voice"), it.text("name")) }
+
+    /** Qwen3-TTS CustomVoice makes no sound without the name of a voice, and LocalAI doesn't tell its names. */
+    private fun qwenVoices(model: Model) = QWEN_VOICES.map { (id, about) -> ServerVoice(id, "${id.replaceFirstChar(Char::uppercase)} ($about)", model.id, needed = true) }
 
     private fun voicesOf(model: JSONObject) = model.optJSONArray("voices").objects().map { voice ->
         val about = listOf(voice.text("gender"), voice.text("language")).filter(String::isNotEmpty).joinToString(", ")
@@ -101,6 +105,11 @@ class Library(private val wire: Wire) {
     }
 
     private companion object {
+        const val CUSTOM_VOICE = "customvoice"
+        val QWEN_VOICES = listOf(
+            "serena" to "female", "vivian" to "female", "sohee" to "female, Korean", "ono_anna" to "female, Japanese",
+            "ryan" to "male", "aiden" to "male", "dylan" to "male, Beijing", "eric" to "male, Sichuan", "uncle_fu" to "male, Chinese",
+        )
         const val FILES = "/api/chats/files"
         const val MODELS = "/Models"
         val ENDINGS = listOf(".gguf", ".tar.bz2")

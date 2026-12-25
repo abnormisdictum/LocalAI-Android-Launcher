@@ -143,13 +143,16 @@ private fun AskBar(view: View, on: (Event) -> Unit) {
             words, { words = it }, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = "Ask or tell your phone" }, textStyle = Type.body.copy(color = colours.ink), maxLines = 4,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, cursorBrush = SolidColor(colours.accent),
         ) { field -> if (words.isEmpty()) Text(hint(view), style = Type.body, color = colours.soft); field() }
-        when {
-            words.isNotBlank() -> RoundButton(Icons.send, "Send", strong = true, onClick = send)
-            view.listening -> RoundButton(Icons.stop, "Done speaking", strong = true) { on(Event.DoneSpeaking) }
-            view.doing.isNotEmpty() && view.card == null -> RoundButton(Icons.stop, "Stop", strong = true) { on(Event.Stop) }
-            else -> RoundButton(Icons.mic, "Speak", strong = true) { on(Event.Speak) }
-        }
+        if (words.isNotBlank()) RoundButton(Icons.send, "Send", strong = true, onClick = send) else TalkButton(view, on)
     }
+}
+
+/** The button to speak, or to stop what goes on. */
+@Composable
+internal fun TalkButton(view: View, on: (Event) -> Unit) = when {
+    view.listening -> RoundButton(Icons.stop, "Done speaking", strong = true) { on(Event.DoneSpeaking) }
+    view.doing.isNotEmpty() && view.card == null -> RoundButton(Icons.stop, "Stop", strong = true) { on(Event.Stop) }
+    else -> RoundButton(Icons.mic, "Speak", strong = true) { on(Event.Speak) }
 }
 
 private fun hint(view: View) = when {
