@@ -2,6 +2,7 @@ package launcher.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import launcher.contracts.Agent
 import launcher.contracts.Choices
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Pause
@@ -42,6 +43,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         saveCommands = store.getBoolean("saveCommands", false),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
+        agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
+        agentChat = text("agentChat"),
+        agentChatAt = store.getLong("agentChatAt", 0),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -71,6 +75,11 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("saveCommands", choices.saveCommands)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         putString("calendarToFill", choices.calendarToFill?.toString())
+        putString("agent", choices.agent?.id)
+        putString("agentName", choices.agent?.name)
+        putString("agentProject", choices.agent?.project)
+        putString("agentChat", choices.agentChat)
+        putLong("agentChatAt", choices.agentChatAt)
         apply()
     }
 

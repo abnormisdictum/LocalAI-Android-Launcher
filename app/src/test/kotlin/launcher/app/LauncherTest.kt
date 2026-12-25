@@ -158,6 +158,34 @@ class LauncherTest {
         picture("answer")
     }
 
+    @Test fun `the chosen agent finds out what the AI can't, in one chat`() {
+        fake.answers["GET /api/chats/agents"] = """{"agents":[{"id":"a1","name":"Home helper"}]}"""
+        fake.answers["POST /api/chats"] = """{"id":"helped"}"""
+        fake.answers["GET /api/chats/helped"] = """{"running":false}"""
+        fake.answers["POST /api/chats/helped/messages"] = """{"started":true}"""
+        fake.answers["GET /api/chats/helped/messages?after=0&limit=1000"] = """{"messages":[{"seq":2,"role":"user","text":"x"}]}"""
+        fake.answers["GET /api/chats/helped/messages?after=2&limit=1000"] = """{"messages":[{"seq":3,"role":"assistant","text":"Rain at noon"}]}"""
+        open()
+        app.orchestrator.on(Event.Go(Page.TALKING))
+        waitFor("the agents") { view.check.agents.isNotEmpty() }
+        rule.onNodeWithText("Agent on your server").performScrollTo().performClick()
+        rule.onNodeWithText("Home helper").performClick()
+        waitFor("the choice") { view.choices.agent?.id == "a1" }
+        rule.onNodeWithText("Agent on your server").performScrollTo()
+        picture("agent")
+        app.orchestrator.on(Event.Go(Page.HOME))
+        rule.waitForIdle()
+        repeat(2) { time ->
+            fake.wants("ask_agent", "question" to "Will it rain in Uppsala tomorrow?")
+            fake.says("Rain at noon, $time.")
+            type("Will it rain tomorrow?")
+            answered("Rain at noon, $time.")
+        }
+        assertTrue("Rain at noon" in fake.lastMessages().toString())
+        assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
+        assertNull("nothing opens for a question", nextStarted())
+    }
+
     @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
         open()
         app.orchestrator.on(Event.Go(Page.WISHES))

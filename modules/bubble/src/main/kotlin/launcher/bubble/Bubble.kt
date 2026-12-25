@@ -4,11 +4,12 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 
-/** Floats what [content] makes over other apps, where the person drags it. What it shows isn't its business. Use it on the screen's thread. */
-class Bubble(private val context: Context, private val onSide: (left: Boolean) -> Unit, private val content: () -> View) {
+/** Floats over other apps what [fill] puts into its window, where the person drags it. What it shows isn't its business. Use it on the screen's thread. */
+class Bubble(private val context: Context, private val onSide: (left: Boolean) -> Unit, private val fill: (ViewGroup) -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val place = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY, LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
         gravity = Gravity.TOP or Gravity.RIGHT
@@ -18,7 +19,7 @@ class Bubble(private val context: Context, private val onSide: (left: Boolean) -
 
     fun show() {
         if (shown != null) return
-        val frame = Draggable(context, ::move, ::settle).apply { addView(content()) }
+        val frame = Draggable(context, ::move, ::settle).also(fill)
         windows.addView(frame, place)
         shown = frame
     }

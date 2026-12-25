@@ -23,7 +23,7 @@ class BubbleTest {
     private val windows = Shadow.extract<ShadowWindowManagerImpl>(context.getSystemService(WindowManager::class.java))
     private val sides = mutableListOf<Boolean>()
     private var taps = 0
-    private val bubble = Bubble(context, sides::add) { View(context).apply { minimumWidth = 60; minimumHeight = 60; setOnClickListener { taps++ } } }
+    private val bubble = Bubble(context, sides::add) { window -> window.addView(View(context).apply { minimumWidth = 60; minimumHeight = 60; setOnClickListener { taps++ } }) }
 
     private fun floating() = windows.views.single() as ViewGroup
 

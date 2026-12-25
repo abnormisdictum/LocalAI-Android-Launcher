@@ -10,7 +10,7 @@ sealed interface Card {
 }
 
 /** How checking the server went, while its page is open. */
-data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val voices: List<ServerVoice> = emptyList(), val problem: String = "")
+data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val voices: List<ServerVoice> = emptyList(), val agents: List<Agent> = emptyList(), val problem: String = "")
 
 /** Everything there is to draw. */
 data class View(

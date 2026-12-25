@@ -7,6 +7,7 @@ import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Person
 import launcher.contracts.Verdict
+import launcher.contracts.Whose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ class SecurityTest {
     private val security = Security()
     private val dad = Person("Dad", "0147")
 
-    private fun check(action: Action, locked: Boolean = false, readPrivate: Boolean = false) = security.check(action, locked, readPrivate)
+    private fun check(action: Action, locked: Boolean = false, words: Whose = Whose.OWN) = security.check(action, locked, words)
 
     @Test fun `opens apps and sets timers without asking`() {
         listOf(Action.OpenApp(App("a", "A")), Action.Timer(60), Action.Alarm(7, 0), Action.Torch(true), Action.Navigate("home")).forEach { assertEquals(Verdict.Go, check(it)) }
@@ -30,9 +31,15 @@ class SecurityTest {
     }
 
     @Test fun `asks before anything leaves after reading other people's words`() {
-        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), readPrivate = true))
-        assertEquals(Verdict.Go, check(Action.Torch(true), readPrivate = true))
-        assertTrue(security.readsPrivate(Action.ReadNotifications()))
+        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.PRIVATE))
+        assertEquals(Verdict.Go, check(Action.Torch(true), words = Whose.PRIVATE))
+        assertEquals(Whose.PRIVATE, security.wordsOf(Action.ReadNotifications()))
+    }
+
+    @Test fun `asks before an agent gets private words, and before its words lead anywhere`() {
+        assertEquals(Verdict.Ask, check(Action.AskAgent("secret"), words = Whose.PRIVATE))
+        assertEquals(Verdict.Go, check(Action.AskAgent("And tomorrow?"), words = security.wordsOf(Action.AskAgent("Will it rain?"))))
+        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.STRANGE))
     }
 
     @Test fun `hides login codes`() {

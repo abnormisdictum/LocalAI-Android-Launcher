@@ -12,6 +12,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
 - **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
 - **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
+- **Your agent.** Choose an agent that you made in LocalAI, and the assistant asks it for what it can't do alone: search the web, or use your files and Knowledge. LocalAI decides what the agent may do. Phone actions stay with the launcher and its rules.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.

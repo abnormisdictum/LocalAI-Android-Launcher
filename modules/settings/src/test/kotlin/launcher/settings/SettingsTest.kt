@@ -1,6 +1,7 @@
 package launcher.settings
 
 import android.content.Context
+import launcher.contracts.Agent
 import launcher.contracts.Choices
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Pause
@@ -27,7 +28,7 @@ class SettingsTest {
     @Test fun `starts with nothing chosen`() = assertEquals(Choices(), settings.read())
 
     @Test fun `keeps every choice`() {
-        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, calendarsOff = setOf(3, 12), calendarToFill = 7)
+        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, calendarsOff = setOf(3, 12), calendarToFill = 7, agent = Agent("a1", "Home helper", "p2"), agentChat = "c9", agentChatAt = 5)
         settings.write(choices)
         assertEquals(choices, settings.read())
     }

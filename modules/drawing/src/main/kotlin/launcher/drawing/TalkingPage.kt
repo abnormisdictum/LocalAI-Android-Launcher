@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import launcher.contracts.Access
+import launcher.contracts.Agent
 import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Page
@@ -30,6 +31,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
 
     Title("Thinking")
     Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
+    AgentChoice(view) { choose(choices.copy(agent = it)) }
 
     Title("Listening")
     Who(view, Use.HEAR, choices.hearModel, { choose(choices.copy(hearModel = it)) }, on)
@@ -76,6 +78,16 @@ private fun PhoneModel(view: View, use: Use, on: (Event) -> Unit) {
     val offers = offline.offers.filter { it.use == use && it.name != kept?.name && offline.downloads.none { going -> going.offer.id == it.id } }
     val options = offers.map { "Download ${it.name}, ${size(it.bytes)}" to Event.Fetch(it) } + listOfNotNull(kept?.let { "Remove ${it.name}" to Event.Drop(use) })
     DropDown("Model on this phone", kept?.let { "${it.name}, ${size(it.bytes)}" } ?: "None yet, so your server does it. Tap to download one.", options.map { it.first }) { on(options[it].second) }
+}
+
+/** An agent that the person made on the server, for what the model can't do alone. */
+@Composable
+private fun AgentChoice(view: View, onChoose: (Agent?) -> Unit) {
+    val agents = view.check.agents
+    val chosen = view.choices.agent
+    if (agents.isEmpty() && chosen == null) return SettingRow("Agent on your server", "Your server has none. Make one in LocalAI to have it search the web, or use files and Knowledge.", {})
+    DropDown("Agent on your server", chosen?.name ?: "None", listOf("None") + agents.map { it.name }) { onChoose(agents.getOrNull(it - 1)) }
+    Words("The assistant asks it for what it can't do alone, such as searching the web or using your files. What the agent may do is set in LocalAI.")
 }
 
 /** One of the voices that the server names for the model, or the server's own choice. */
