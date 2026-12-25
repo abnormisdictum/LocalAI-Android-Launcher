@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HOME_APP, LOG }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -40,6 +40,8 @@ data class View(
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
     val calendars: List<OwnCalendar> = emptyList(),
+    /** The debug log, while its page is open. */
+    val log: String = "",
 )
 
 /** What a long press on an app's icon shows. */
@@ -78,5 +80,7 @@ sealed interface Event {
     data class StopFetch(val offer: Offer) : Event
     data object PickModel : Event
     data class Drop(val use: Use) : Event
+    data object ShareLog : Event
+    data object ClearLog : Event
     data class TryAgain(val module: String) : Event
 }

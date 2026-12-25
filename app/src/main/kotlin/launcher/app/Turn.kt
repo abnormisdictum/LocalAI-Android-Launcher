@@ -34,6 +34,7 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
         show()
         val action = modules.catalogue.use { it.command(words) }
         val command = action != null
+        modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
         val answer = if (action != null) perform(action, aloud, theirs = true) else think(aloud, reader)
         add(mine = false, answer, command)
@@ -59,7 +60,7 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
         upkeep.needModel(Use.CHAT)
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { showWriting(it); reader?.read(it) } } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { showWriting(it); reader?.read(it) } } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
             // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
@@ -72,8 +73,10 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
 
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): String = try {
+        modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
         perform(modules.catalogue.use { it.action(call) }, aloud)
     } catch (wrong: Problem) {
+        modules.detail("${call.tool} wasn't done: ${wrong.message}")
         "Not done: ${wrong.message}"
     }
 

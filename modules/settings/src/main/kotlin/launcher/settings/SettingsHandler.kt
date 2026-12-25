@@ -46,6 +46,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
         agentChat = text("agentChat"),
         agentChatAt = store.getLong("agentChatAt", 0),
+        verbose = store.getBoolean("verbose", false),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -80,6 +81,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("agentProject", choices.agent?.project)
         putString("agentChat", choices.agentChat)
         putLong("agentChatAt", choices.agentChatAt)
+        putBoolean("verbose", choices.verbose)
         apply()
     }
 

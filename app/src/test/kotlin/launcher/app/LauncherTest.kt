@@ -158,6 +158,24 @@ class LauncherTest {
         picture("answer")
     }
 
+    @Test fun `a verbose log tells what happened, without the words, and can be shared`() {
+        choices = choices.copy(verbose = true)
+        open()
+        fake.wants("open_app", "app" to "Notes")
+        fake.says("Marmalade.")
+        type("Write down my secret plan")
+        answered("Marmalade.")
+        app.orchestrator.on(Event.Go(Page.LOG))
+        waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
+        listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
+        picture("log")
+        while (nextStarted() != null) Unit
+        rule.onNodeWithText("Share the log").performScrollTo().performClick()
+        waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
+        rule.onNodeWithText("Clear it").performScrollTo().performClick()
+        waitFor("an empty log") { "open_app" !in view.log }
+    }
+
     @Test fun `the chosen agent finds out what the AI can't, in one chat`() {
         fake.answers["GET /api/chats/agents"] = """{"agents":[{"id":"a1","name":"Home helper"}]}"""
         fake.answers["POST /api/chats"] = """{"id":"helped"}"""

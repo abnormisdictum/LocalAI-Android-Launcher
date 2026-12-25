@@ -15,7 +15,8 @@ import org.robolectric.annotation.Config
 class SlotTest {
     private var made = 0
     private var changes = 0
-    private val slot = Slot("Test", { changes++ }) { ++made }
+    private var notes = 0
+    private val slot = Slot("Test", { changes++ }, { _, _ -> notes++ }) { ++made }
 
     private fun fail() = assertThrows(Problem::class.java) { slot.use { error("fault") } }
 
@@ -23,6 +24,7 @@ class SlotTest {
         assertEquals(1, slot.use { it })
         fail()
         assertEquals(2, slot.use { it })
+        assertEquals(1, notes)
     }
 
     @Test fun `gives up after three restarts, until the person tries again`() {

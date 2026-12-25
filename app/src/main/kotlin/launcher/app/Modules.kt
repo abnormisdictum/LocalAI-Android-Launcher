@@ -1,6 +1,7 @@
 package launcher.app
 
 import android.content.Context
+import android.os.SystemClock
 import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,8 @@ import launcher.contacts.Contacts
 import launcher.contracts.Event
 import launcher.contracts.Mind
 import launcher.contracts.PhoneUse
+import launcher.contracts.Problem
+import launcher.contracts.Refused
 import launcher.contracts.Shortcut
 import launcher.contracts.Use
 import launcher.contracts.View
@@ -31,6 +34,7 @@ import launcher.drawing.fillBubble
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
+import launcher.logbook.Logbook
 import launcher.memory.Memory
 import launcher.models.ModelStore
 import launcher.notifications.Notifications
@@ -52,6 +56,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     private val slots = mutableListOf<Slot<*>>()
 
+    val logbook: Slot<Logbook> = slot("Debug log") { Logbook(context, { view.value.choices.verbose }) { view.value.choices.server?.let { listOf(it.apiKey, hostOf(it.address)) }.orEmpty() } }
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
@@ -85,7 +90,16 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     fun tryAgain(name: String) = slots.first { it.name == name }.tryAgain()
 
-    private fun <M : Any> slot(name: String, make: () -> M) = Slot(name, ::showBroken, make).also(slots::add)
+    private fun <M : Any> slot(name: String, make: () -> M) = Slot(name, ::showBroken, ::note, make).also(slots::add)
+
+    /** "home.example" from "https://home.example:8080/ai". */
+    private fun hostOf(address: String) = address.substringAfter("://").substringBefore('/').substringBefore(':')
+
+    /** Notes [text] in the debug log. It can fail like any module, and then the launcher goes on without. */
+    fun note(text: String, fault: Throwable? = null) { try { logbook.use { it.note(text, fault) } } catch (_: Problem) { } }
+
+    /** As [note], for a small [step] that only a verbose log has. It must not hold the person's words. */
+    fun detail(step: String) { try { logbook.use { it.detail(step) } } catch (_: Problem) { } }
 
     private fun showBroken() = view.update { now -> now.copy(broken = slots.filter { it.broken }.map { it.name }) }
 
@@ -101,6 +115,16 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     /** What backend communication sends goes through the connection manager, and no other way. */
     private val wire = object : Wire {
-        override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = connection.use { it.send(request, read) }
+        override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T {
+            val what = "${request.method} ${request.path.substringBefore('?')}"
+            val start = SystemClock.elapsedRealtime()
+            detail("Asking the server: $what")
+            return try {
+                connection.use { it.send(request, read) }.also { detail("The server answered $what after ${SystemClock.elapsedRealtime() - start} ms") }
+            } catch (failure: Throwable) {
+                detail("No answer to $what after ${SystemClock.elapsedRealtime() - start} ms: ${failure.javaClass.simpleName} ${(failure as? Refused)?.code ?: ""}")
+                throw failure
+            }
+        }
     }
 }

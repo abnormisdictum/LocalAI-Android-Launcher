@@ -46,4 +46,6 @@ data class Choices(
     /** The chat with that agent, and when it began. */
     val agentChat: String = "",
     val agentChatAt: Long = 0,
+    /** Whether the debug log has every small step. */
+    val verbose: Boolean = false,
 )

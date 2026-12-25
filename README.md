@@ -13,6 +13,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
 - **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
 - **Your agent.** Choose an agent that you made in LocalAI, and the assistant asks it for what it can't do alone: search the web, or use your files and Knowledge. LocalAI decides what the agent may do. Phone actions stay with the launcher and its rules.
+- **Debug log.** Settings has a log of crashes and faults to share when something fails, with a verbose switch. It stays on the phone until you share it.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
@@ -74,6 +75,7 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `models` | Checks, unpacks and keeps downloaded models |
 | `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |
+| `logbook` | Keeps the debug log on the phone, and shares it when the person asks |
 | `presence` | Stays running for the wake word, a conversation over other apps and downloads, and knows whether the phone is in use |
 | `contacts`, `calls`, `texts`, `notifications`, `calendar`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
