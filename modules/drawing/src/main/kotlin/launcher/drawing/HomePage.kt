@@ -16,8 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -25,9 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,15 +136,16 @@ private fun Status(view: View, on: (Event) -> Unit) {
 @Composable
 private fun AskBar(view: View, on: (Event) -> Unit) {
     val colours = LocalPalette.current
-    var words by rememberSaveable { mutableStateOf("") }
-    val send = { if (words.isNotBlank()) { on(Event.Ask(words.trim())); words = "" } }
+    val words = rememberTextFieldState()
+    val send = { if (words.text.isNotBlank()) { on(Event.Ask(words.text.trim().toString())); words.clearText() } }
     Row(Modifier.fillMaxWidth().raised(RoundedCornerShape(32.dp)).padding(start = 22.dp, top = 6.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
-            words, { words = it }, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = "Ask or tell your phone" }, textStyle = Type.body.copy(color = colours.ink), maxLines = 4,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, cursorBrush = SolidColor(colours.accent),
-        ) { field -> if (words.isEmpty()) Text(hint(view), style = Type.body, color = colours.soft); field() }
+            words, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = "Ask or tell your phone" }, textStyle = Type.body.copy(color = colours.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), onKeyboardAction = { send() }, cursorBrush = SolidColor(colours.accent),
+            decorator = { field -> if (words.text.isEmpty()) Text(hint(view), style = Type.body, color = colours.soft); field() },
+        )
         when {
-            words.isNotBlank() -> RoundButton(Icons.send, "Send", strong = true, onClick = send)
+            words.text.isNotBlank() -> RoundButton(Icons.send, "Send", strong = true, onClick = send)
             view.listening -> RoundButton(Icons.stop, "Done speaking", strong = true) { on(Event.DoneSpeaking) }
             view.doing.isNotEmpty() && view.card == null -> RoundButton(Icons.stop, "Stop", strong = true) { on(Event.Stop) }
             else -> RoundButton(Icons.mic, "Speak", strong = true) { on(Event.Speak) }

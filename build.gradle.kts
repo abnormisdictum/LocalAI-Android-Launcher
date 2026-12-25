@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.LibraryExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
     id("com.android.application") version "9.5.3" apply false
@@ -36,6 +37,8 @@ subprojects {
         }
     }
     afterEvaluate { extensions.findByType<KotlinBaseExtension>()?.jvmToolchain(21) }
+    // The tests steer time with a part of coroutines that is still marked as experimental.
+    tasks.withType<KotlinCompilationTask<*>>().matching { "UnitTest" in it.name || it.name == "compileTestKotlin" }.configureEach { compilerOptions.optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi") }
 }
 
 /** Fails the build when the code breaks one of the project's rules that a machine can check. */
