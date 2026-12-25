@@ -58,8 +58,10 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Talking", "Models, voice and how you say yes", { on(Event.Go(Page.TALKING)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
     SettingRow("Server or phone", "Who does the thinking, the listening and the voice", { on(Event.Go(Page.OFFLINE)) })
+    SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
+    SettingRow("Calendars", "Which ones it reads", { on(Event.Go(Page.CALENDARS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
@@ -102,7 +104,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Talking", { 
     ModelChoice("Thinking", Use.CHAT, view.check.models, choices.chatModel) { on(Event.Choose(choices.copy(chatModel = it))) }
     ModelChoice("Listening", Use.HEAR, view.check.models, choices.hearModel) { on(Event.Choose(choices.copy(hearModel = it))) }
     ModelChoice("Voice", Use.SPEAK, view.check.models, choices.speakModel) { on(Event.Choose(choices.copy(speakModel = it, voice = ""))) }
-    VoiceName(choices, on)
+    VoiceChoice(view, on)
 }
 
 @Composable
@@ -111,11 +113,23 @@ private fun PauseChoice(chosen: Pause, onChoose: (Pause) -> Unit) {
     PAUSES.forEach { (pause, words) -> ChoiceRow(words.first, words.second, pause == chosen) { onChoose(pause) } }
 }
 
-/** Many voice models have several voices, by name; the server has no list of them. */
+/** One of the voices that the server names for the model, or the server's own choice. */
+@Composable
+private fun VoiceChoice(view: View, on: (Event) -> Unit) {
+    val voices = view.check.voices.filter { it.model in setOf("", view.choices.speakModel) }
+    val chosen = voices.find { it.id == view.choices.voice }
+    fun choose(voice: String) = on(Event.Choose(view.choices.copy(voice = voice)))
+    if (voices.isNotEmpty()) DropDown("Which voice", chosen?.name ?: OWN, listOf(OWN) + voices.map { it.name }) { index -> choose(voices.getOrNull(index - 1)?.id.orEmpty()) }
+    if (chosen == null) VoiceName(view.choices, on)
+}
+
+private const val OWN = "The server's choice"
+
+/** Many voice models have several voices, by name. */
 @Composable
 private fun VoiceName(choices: Choices, on: (Event) -> Unit) {
     var name by remember(choices.voice) { mutableStateOf(choices.voice) }
-    OutlinedTextField(name, { name = it; on(Event.Choose(choices.copy(voice = it.trim()))) }, Modifier.fillMaxWidth(), label = { Text("Voice name, if the model has several") }, singleLine = true)
+    OutlinedTextField(name, { name = it; on(Event.Choose(choices.copy(voice = it.trim()))) }, Modifier.fillMaxWidth(), label = { Text("Voice name, or empty for the server's choice") }, singleLine = true)
 }
 
 @Composable

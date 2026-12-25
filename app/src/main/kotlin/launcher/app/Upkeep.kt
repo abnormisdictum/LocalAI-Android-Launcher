@@ -1,5 +1,6 @@
 package launcher.app
 
+import android.util.Log
 import launcher.contracts.App
 import launcher.contracts.AppMenu
 import launcher.contracts.Chat
@@ -8,6 +9,7 @@ import launcher.contracts.Model
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Server
+import launcher.contracts.ServerChat
 import launcher.contracts.ServerCheck
 import launcher.contracts.Use
 import launcher.contracts.View
@@ -51,6 +53,7 @@ class Upkeep(private val modules: Modules) {
 
     /** Takes [server] as the one server from now on and looks what it has. What belonged to another server is forgotten. */
     suspend fun connect(server: Server) {
+        if (server.address != modules.settings.use { it.read() }.server?.address) modules.chats.use { it.forgetServer() }
         choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", chatModel = "", hearModel = "", speakModel = "", voice = "") }
         checkServer()
     }
@@ -61,7 +64,7 @@ class Upkeep(private val modules: Modules) {
         val check = try {
             val models = modules.library.use { it.models() }
             pickModels(models)
-            ServerCheck(models = models)
+            ServerCheck(models = models, voices = modules.library.use { it.voices() })
         } catch (problem: Problem) {
             ServerCheck(problem = problem.message)
         }
@@ -71,7 +74,7 @@ class Upkeep(private val modules: Modules) {
     /** Makes sure that the server's model for [use] is known, as it isn't when the server was away at the start. The phone may do without. */
     suspend fun needModel(use: Use) {
         val choices = modules.settings.use { it.read() }
-        if (modules.phoneCan(use) && choices.phoneUse[use] == PhoneUse.ALWAYS || chosen(use, choices).isNotEmpty()) return
+        if (phoneAlone(use, choices) || chosen(use, choices).isNotEmpty()) return
         try {
             if (choices.server == null) throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
             modules.library.use { it.models() }.let(::pickModels)
@@ -79,6 +82,16 @@ class Upkeep(private val modules: Modules) {
             if (!away.unreachable || !modules.phoneCan(use)) throw away
         }
     }
+
+    /** Has the server load its model for [use], unless the phone does that by itself. It only saves time, so nothing is said when it can't. */
+    suspend fun warmUp(use: Use) {
+        val choices = modules.settings.use { it.read() }
+        val model = chosen(use, choices)
+        if (model.isEmpty() || phoneAlone(use, choices)) return
+        try { modules.library.use { it.load(model) } } catch (cannot: Problem) { Log.i("Launcher", "The server didn't load its model for $use early", cannot) }
+    }
+
+    private fun phoneAlone(use: Use, choices: Choices) = modules.phoneCan(use) && choices.phoneUse[use] == PhoneUse.ALWAYS
 
     private fun chosen(use: Use, choices: Choices) = when (use) {
         Use.CHAT -> choices.chatModel
@@ -122,16 +135,33 @@ class Upkeep(private val modules: Modules) {
         return modules.library.use { it.project(known) }.also { id -> if (id != known) choose { it.copy(projectId = id) } }
     }
 
-    private suspend fun copyChats(now: Long) = modules.chats.use { it.toCopy(now) }.forEach { copy(it) }
+    private suspend fun copyChats(now: Long) {
+        settle()
+        modules.chats.use { it.toCopy(now) }.forEach { copy(it) }
+    }
 
-    /** Copies [chat] in two steps, and notes each, so that a dropped connection never makes a second copy. */
+    /** Copies [chat] into the chat on the server it belongs to. LocalAI can't add to a chat, so a longer one takes its place. */
     private suspend fun copy(chat: Chat) {
-        val model = modules.settings.use { it.read() }.chatModel
-        val there = if (chat.remoteId.isNotEmpty()) chat else chat.copy(remoteId = modules.library.use { it.importChat(chat, model) })
-        modules.chats.use { it.save(there) }
+        val choices = modules.settings.use { it.read() }
+        val lines = chat.lines.filter { choices.saveCommands || !it.command }
+        if (lines.isNotEmpty()) {
+            val before = modules.chats.use { chats -> chats.onServer()?.takeIf { chats.belong(lines, it, choices.chatMinutes) } }?.takeIf { there -> modules.library.use { it.isUntouched(there.id) } }
+            val all = before?.lines.orEmpty() + lines
+            val id = modules.library.use { it.importChat(all, choices.chatModel) }
+            modules.chats.use { it.keep(ServerChat(id, all, replaces = before?.id.orEmpty())) }
+        }
+        modules.chats.use { it.save(chat.copy(copied = true)) }
+        settle()
+    }
+
+    /** Puts the latest chat on the server into the Launcher project and removes the one it replaces, also when a dropped connection left that undone. */
+    private suspend fun settle() {
+        val chat = modules.chats.use { it.onServer() } ?: return
+        if (chat.placed && chat.replaces.isEmpty()) return
         val project = project()
-        modules.library.use { it.moveChat(there.remoteId, project) }
-        modules.chats.use { it.save(there.copy(copied = true)) }
+        modules.library.use { it.moveChat(chat.id, project) }
+        if (chat.replaces.isNotEmpty() && modules.library.use { it.isUntouched(chat.replaces) }) modules.library.use { it.deleteChat(chat.replaces) }
+        modules.chats.use { it.keep(chat.copy(replaces = "", placed = true)) }
     }
 
     private fun show(change: (View) -> View) = modules.communication.use { it.show(change) }

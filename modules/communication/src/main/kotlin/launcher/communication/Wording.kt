@@ -55,8 +55,8 @@ fun doing(action: Action): String = when (action) {
 internal fun length(seconds: Int): String = listOf(seconds / 3600 to "hour", seconds / 60 % 60 to "minute", seconds % 60 to "second")
     .filter { it.first > 0 }.joinToString(" ") { (count, unit) -> "$count $unit" + if (count == 1) "" else "s" }
 
-/** [text] as a voice should say it, one sentence each: without Markdown marks, links and pictures. */
+/** [text] as a voice should say it, one sentence each: without Markdown marks, links, pictures and code, also code that is still being written. */
 fun sentences(text: String): List<String> = text
-    .replace(Regex("(?s)```.*?```"), " ").replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1").replace(Regex("[*_`#>|~]+"), "")
+    .replace(Regex("(?s)```.*?(```|\\z)"), " ").replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1").replace(Regex("[*_`#>|~]+"), "")
     .lines().flatMap { it.replace(Regex("^\\s*([-+]|\\d+[.)])\\s+"), "").split(Regex("(?<=[.!?…])\\s+")) }
     .map(String::trim).filter { it.any(Char::isLetterOrDigit) }

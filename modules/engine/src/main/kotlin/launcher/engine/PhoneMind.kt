@@ -47,9 +47,9 @@ class PhoneMind(private val context: Context, private val model: (Use) -> File?)
         Heard(text, language[0])
     }
 
-    override suspend fun speak(text: String): Sound = speech.use {
+    override suspend fun speak(text: String, onSound: (Sound) -> Unit) = speech.use {
         val rate = IntArray(1)
-        it.speak(chosen(Use.SPEAK).path, text, rate).use { sound -> Sound(samplesIn(sound), rate[0]) }
+        onSound(it.speak(chosen(Use.SPEAK).path, text, rate).use { sound -> Sound(samplesIn(sound), rate[0]) })
     }
 
     private fun chosen(use: Use) = model(use) ?: throw Problem("There is no model for that on this phone yet. Get one in Settings, Server or phone.")

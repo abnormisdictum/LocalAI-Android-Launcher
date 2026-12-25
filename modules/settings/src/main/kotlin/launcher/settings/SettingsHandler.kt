@@ -38,6 +38,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         wakeWords = text("wakeWords").ifEmpty { Choices().wakeWords },
         pause = Pause.entries.find { it.name == text("pause") } ?: Pause.NORMAL,
         keepListening = store.getBoolean("keepListening", false),
+        chatMinutes = store.getInt("chatMinutes", Choices().chatMinutes),
+        saveCommands = store.getBoolean("saveCommands", false),
+        calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -63,6 +66,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("wakeWords", choices.wakeWords)
         putString("pause", choices.pause.name)
         putBoolean("keepListening", choices.keepListening)
+        putInt("chatMinutes", choices.chatMinutes)
+        putBoolean("saveCommands", choices.saveCommands)
+        putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         apply()
     }
 

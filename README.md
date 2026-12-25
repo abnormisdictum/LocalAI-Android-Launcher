@@ -10,14 +10,14 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
 - **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
-- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added.
+- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
 - **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
 - **Widgets.** Put widgets of your other apps on the home screen: in Settings, or with a long press on an empty part.
 - **Your way.** Write how the AI should talk and behave. It can't change what needs your yes.
 - **Assistant.** It can be the phone's digital assistant. The gesture opens the home screen, listening.
-- **Chats** are saved on the server in a project named "Launcher".
+- **Chats** are saved on the server in a project named "Launcher". Conversations of one day go into one chat; Settings, Chats on your server, has other lengths. What the launcher does without the AI is only saved there if you want that.
 - **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.
 
 ### Server or phone

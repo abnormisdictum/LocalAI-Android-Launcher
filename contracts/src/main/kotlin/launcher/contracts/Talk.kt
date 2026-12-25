@@ -27,13 +27,17 @@ interface Mind {
 
     suspend fun hear(speech: Sound): Heard
 
-    suspend fun speak(text: String): Sound
+    /** Says [text]; [onSound] gets the sound piece by piece, as soon as there is some. */
+    suspend fun speak(text: String, onSound: (Sound) -> Unit)
 }
 
 /** What a model can be used for. */
 enum class Use { CHAT, HEAR, SPEAK }
 
 data class Model(val id: String, val uses: Set<Use>)
+
+/** A voice on the server. Requests ask for it by [id], and people know it as [name]. It belongs to [model]; one that the person saved there has none, and suits any model that can copy voices. */
+data class ServerVoice(val id: String, val name: String, val model: String = "")
 
 /** A passage found in Knowledge, and the document it is from. */
 data class Passage(val text: String, val source: String)

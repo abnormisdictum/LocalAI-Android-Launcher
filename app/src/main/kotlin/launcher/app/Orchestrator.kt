@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
@@ -115,9 +116,17 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         // The first setup has its own list of the same pages.
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
+        if (to == Page.TALKING && view.value.choices.server != null) run { upkeep.checkServer() }
+        if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.OFFLINE) run { keeper.look() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }
+    }
+
+    private suspend fun showCalendars() {
+        if (!phone.allow(Access.CALENDAR)) throw Problem("The launcher may not use your calendar yet. Allow it in Settings, Phone access.")
+        val calendars = modules.calendar.use { it.all() }
+        view.update { it.copy(calendars = calendars, granted = phone.granted) }
     }
 
     /** Typed words answer the question on the screen when they fit it; otherwise they are a new request. */
@@ -128,7 +137,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** The microphone button: an answer while a question waits, a new request otherwise. */
     private suspend fun speak() {
         when {
-            view.value.card == null -> ask { upkeep.needModel(Use.HEAR); talk(voice.listen()) }
+            view.value.card == null -> { warmUp(); ask { upkeep.needModel(Use.HEAR); talk(voice.listen()) } }
             view.value.choices.tapOnly -> notice("You chose to say yes by tap only.")
             !view.value.listening && !consent.listen() -> notice("Please say yes or no, or tap.")
         }
@@ -164,7 +173,11 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         }
     }
 
+    /** Has the server get ready to listen and speak, while the person is still talking. */
+    private fun warmUp() = listOfNotNull(Use.HEAR, Use.SPEAK.takeIf { view.value.choices.speakReplies }).forEach { use -> run { upkeep.warmUp(use) } }
+
     private fun comeForward() {
+        warmUp()
         go(Page.HOME)
         if (!view.value.onScreen) phone.show()
     }
@@ -191,10 +204,15 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         stay()
     }
 
-    private suspend fun aloud(words: String) {
-        val answer = turn.answer(words, aloud = true)
-        if (view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))) voice.say(answer)
+    /** Answers [words], and reads the answer aloud while it is written if there is a voice. */
+    private suspend fun aloud(words: String) = supervisorScope {
+        val reader = if (hasVoice()) Reader(this, voice::say) else null
+        val answer = turn.answer(words, aloud = true, reader)
+        reader?.finish(answer)
+        reader?.problem?.let { throw it }
     }
+
+    private fun hasVoice() = view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))
 
     /** Ends the request. The screen is free at once, also when an engine needs a moment to stop. */
     private fun stop() {

@@ -17,7 +17,7 @@ class DataRouterTest {
     private class Fixed(private val words: () -> String) : Mind {
         override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit) = error("not asked")
         override suspend fun hear(speech: Sound) = Heard(words())
-        override suspend fun speak(text: String) = error("not asked")
+        override suspend fun speak(text: String, onSound: (Sound) -> Unit) = error("not asked")
     }
 
     private val phone = Fixed { "phone" }

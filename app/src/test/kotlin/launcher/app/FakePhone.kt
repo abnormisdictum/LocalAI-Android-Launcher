@@ -63,13 +63,23 @@ class FakeContacts(private vararg val people: Pair<String, String>) : ContentPro
 
 fun know(vararg people: Pair<String, String>) = ShadowContentResolver.registerProviderInternal("com.android.contacts", FakeContacts(*people).apply { onCreate() })
 
-/** One calendar, and the appointments that are put into it. */
+/** Two calendars, and the appointments that are put into it. */
 class FakeCalendar : ContentProvider() {
     val kept = CopyOnWriteArrayList<ContentValues>()
 
+    /** Which rows it was asked for. */
+    val asked = CopyOnWriteArrayList<String>()
+
+    /** As DAVx5 leaves them: one is marked as hidden, and one can only be read. */
+    private val calendars = listOf(
+        mapOf("_id" to 4L, "calendar_displayName" to "Holidays", "account_name" to "me@home", "sync_events" to 1, "calendar_access_level" to 200),
+        mapOf("_id" to 5L, "calendar_displayName" to "Personal", "account_name" to "me@home", "sync_events" to 1, "calendar_access_level" to 700, "visible" to 0),
+    )
+
     override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = MatrixCursor(columns!!).apply {
+        asked += where.orEmpty()
         if ("instances" in uri.path!!) kept.forEach { one -> addRow(columns.map { one.get(when (it) { "begin" -> "dtstart"; "end" -> "dtend"; else -> it }) }) }
-        else addRow(arrayOf<Any>(5L, "Personal"))
+        else calendars.forEach { one -> addRow(columns.map(one::get)) }
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri {

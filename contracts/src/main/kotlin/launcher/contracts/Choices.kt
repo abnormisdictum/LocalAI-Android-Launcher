@@ -33,4 +33,10 @@ data class Choices(
     val pause: Pause = Pause.NORMAL,
     /** Whether it listens again after a spoken answer, until nothing more is said. */
     val keepListening: Boolean = false,
+    /** For how long conversations are put together in one chat on the server, from its first words on. */
+    val chatMinutes: Int = 24 * 60,
+    /** Whether the server also keeps what the launcher did by itself, without the AI. */
+    val saveCommands: Boolean = false,
+    /** The calendars that the launcher leaves out, by number. */
+    val calendarsOff: Set<Long> = emptySet(),
 )

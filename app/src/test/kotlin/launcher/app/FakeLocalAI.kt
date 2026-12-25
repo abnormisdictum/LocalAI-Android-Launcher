@@ -5,6 +5,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,20 +17,31 @@ class FakeLocalAI : AutoCloseable {
             "GET /api/models/capabilities" to """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"whisper","capabilities":["FLAG_TRANSCRIPT"]}]}""",
             "GET /api/chats/projects" to """{"projects":[{"id":"p1","name":"Launcher"}]}""",
             "GET /api/chats/projects/p1/memory" to """{"index":"- Likes tea"}""",
-            "POST /api/chats/import" to """{"id":"c1"}""",
-            "PUT /api/chats/c1/project" to "{}",
         ),
     )
 
     /** What the model says, one reply for each time it is asked. */
     val replies = CopyOnWriteArrayList<String>()
 
+    /** The chats that someone went on with on the server. */
+    val touched = CopyOnWriteArrayList<String>()
+
+    private val made = AtomicInteger()
+
+    /** What the server does with the chats copied to it, which are called c1, c2 and so on; null for any other request. */
+    private fun chats(key: String): String? = when {
+        key == "POST /api/chats/import" -> """{"id":"c${made.incrementAndGet()}"}"""
+        Regex("GET /api/chats/c\\d+").matches(key) -> """{"created":"1","updated":"${if (key.substringAfterLast('/') in touched) 2 else 1}"}"""
+        Regex("(PUT|DELETE) /api/chats/c\\d+(/project)?").matches(key) -> "{}"
+        else -> null
+    }
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newCachedThreadPool()
         createContext("/") { call ->
             val key = "${call.requestMethod} ${call.requestURI}"
             asked += key to call.requestBody.readBytes().decodeToString()
-            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key]
+            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key] ?: chats(key)
             val bytes = answer.orEmpty().toByteArray()
             call.sendResponseHeaders(if (answer == null) 404 else 200, bytes.size.toLong().takeIf { it > 0 } ?: -1)
             call.responseBody.use { it.write(bytes) }
