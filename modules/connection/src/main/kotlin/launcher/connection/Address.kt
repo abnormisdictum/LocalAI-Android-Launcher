@@ -9,7 +9,7 @@ import launcher.contracts.Server
 internal fun addressOf(server: Server, path: String): URL {
     val base = checkedBase(server)
     if (!path.startsWith("/")) throw Problem("Only addresses on your server can be used.")
-    val address = URL(base.toString().trimEnd('/') + path)
+    val address = runCatching { URI(base.toString().trimEnd('/') + path).toURL() }.getOrNull() ?: throw Problem("That address isn't written correctly.")
     if (address.authority != base.authority) throw Problem("Only addresses on your server can be used.")
     return address
 }
