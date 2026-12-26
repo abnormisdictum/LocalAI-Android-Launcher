@@ -2,7 +2,6 @@ package launcher.app
 
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +64,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Starts every module that has work to do from the beginning. Each on its own: one that fails doesn't stop the others. */
     fun start() {
         run { upkeep.loadChoices(); if (!view.value.choices.setUp) go(Page.SETUP) }
+        run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
@@ -90,6 +90,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Another app, or nothing, is on the screen now. A conversation goes on there: Android lets that begin only at this moment, so it can't wait for its turn. */
     fun hidden() {
         view.update { it.copy(onScreen = false) }
+        modules.detail("Left the screen, in a conversation: ${conversing()}")
         if (!conversing()) return
         try {
             modules.presence.use { it.stay(waits = view.value.choices.wake == Wake.ALWAYS) }
@@ -106,6 +107,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     fun translate(text: String) = ask { turn.answer(text, Action.Translate(text, "English")) }
 
     fun on(event: Event) {
+        modules.detail("The person: ${event.javaClass.simpleName}")
         when (event) {
             is Event.Ask -> run { typed(event.words) }
             Event.Speak -> run { speak() }
@@ -136,6 +138,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.StopFetch -> run { keeper.stop(event.offer) }
             Event.PickModel -> run { notice(""); keeper.pick() }
             is Event.Drop -> run { keeper.drop(event.use) }
+            Event.ShareLog -> run { modules.logbook.use { it.share() } }
+            Event.ClearLog -> run { modules.logbook.use { it.clear() }; showLog() }
             is Event.TryAgain -> run { modules.tryAgain(event.module); start() }
         }
     }
@@ -145,10 +149,19 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
+        if (to == Page.LOG) run { showLog() }
         if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }
     }
+
+    private suspend fun showLog() {
+        val log = withContext(Dispatchers.IO) { modules.logbook.use { it.read() } }
+        view.update { it.copy(log = log) }
+    }
+
+    /** What a verbose log tells about the launcher as it is [now]. */
+    private fun state(now: View) = "Page ${now.page}, on screen ${now.onScreen}, in use ${now.awake}, busy ${now.doing.isNotEmpty()}, listening ${now.listening}, question ${now.card != null}, bubble ${now.bubble}, allowed ${now.granted}, broken ${now.broken}"
 
     private suspend fun showCalendars() {
         if (!phone.allow(Access.CALENDAR)) throw Problem("The launcher may not use your calendar yet. Allow it in Settings, Phone access.")
@@ -303,12 +316,12 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private fun notice(text: String) = view.update { it.copy(notice = text) }
 
     private fun run(work: suspend () -> Unit): Job = scope.launch {
-        try { work() } catch (problem: Problem) { notice(problem.message) }
+        try { work() } catch (problem: Problem) { modules.detail("Told the person: ${problem.message}"); notice(problem.message) }
     }
 
     /** A fault of the orchestrator itself: the home screen must stay, whatever happens. */
     private fun unexpected(fault: Throwable) {
-        Log.e("Launcher", "The orchestrator had a fault", fault)
+        modules.note("The orchestrator had a fault", fault)
         notice("Something went wrong. Please try again.")
     }
 

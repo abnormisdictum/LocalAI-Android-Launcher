@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-import launcher.communication.sentences
+import launcher.communication.spokenPieces
 import launcher.contracts.Access
 import launcher.contracts.Problem
 import launcher.contracts.Sound
@@ -46,7 +46,7 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
     }
 
     /** Reads [text] aloud. */
-    suspend fun say(text: String) = say(sentences(text).asFlow())
+    suspend fun say(text: String) = say(spokenPieces(text).asFlow())
 
     /** Reads [sentences] aloud as they come: the next is made while one is heard. */
     suspend fun say(sentences: Flow<String>) = coroutineScope {
@@ -60,7 +60,8 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
 
     /** Makes the sound of [sentence]. What goes wrong is told in [pieces], so that what came before is still heard. */
     private suspend fun make(sentence: String, pieces: Channel<Sound>) = try {
-        modules.router.use { router -> router.ask(Use.SPEAK) { mind -> mind.speak(sentence) { pieces.trySend(it) } } }
+        val began = modules.stopwatch("First sound of ${sentence.length} letters")
+        modules.router.use { router -> router.ask(Use.SPEAK) { mind -> mind.speak(sentence) { began(); pieces.trySend(it) } } }
         pieces.close()
     } catch (wrong: Problem) {
         pieces.close(wrong)

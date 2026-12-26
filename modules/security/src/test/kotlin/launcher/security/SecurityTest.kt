@@ -37,8 +37,8 @@ class SecurityTest {
     }
 
     @Test fun `asks before an agent gets private words, and before its words lead anywhere`() {
-        assertEquals(Verdict.Ask, check(Action.AskAgent("secret"), words = Whose.PRIVATE))
-        assertEquals(Verdict.Go, check(Action.AskAgent("And tomorrow?"), words = security.wordsOf(Action.AskAgent("Will it rain?"))))
+        assertEquals(Verdict.Ask, check(Action.AskAgent("c", "secret"), words = Whose.PRIVATE))
+        assertEquals(Verdict.Go, check(Action.AskAgent("c", "And tomorrow?"), words = security.wordsOf(Action.AskAgent("c", "Will it rain?"))))
         assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.STRANGE))
     }
 

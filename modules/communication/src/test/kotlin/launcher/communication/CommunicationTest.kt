@@ -79,6 +79,12 @@ class CommunicationTest {
         assertEquals(listOf("By 14 February.", "See the contract!", "Milk"), sentences("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
     }
 
+    @Test fun `gives the voice a short first piece`() {
+        assertEquals(listOf("Tomorrow will be mostly sunny,", "with some rain, late in the evening.", "Take a coat, maybe."), spokenPieces("Tomorrow will be mostly sunny, with some rain, late in the evening. Take a coat, maybe."))
+        assertEquals(listOf("Yes, it is open.", "Until 10:30."), spokenPieces("Yes, it is open. Until 10:30."))
+        assertEquals(emptyList<String>(), spokenPieces(""))
+    }
+
     @Test fun `tells what is on`() {
         Locale.setDefault(Locale.UK)
         val today = LocalDate.of(2026, 12, 24)

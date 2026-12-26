@@ -61,6 +61,7 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
     SettingRow("Widgets", if (view.choices.widgets.isEmpty()) "None on the home screen" else "${view.choices.widgets.size} on the home screen", { on(Event.Go(Page.WIDGETS)) })
     SettingRow("Home app and assistant", if (view.isHome) "This launcher is your home app" else "Not your home app yet", { on(Event.Go(Page.HOME_APP)) })
+    SettingRow("Debug log", if (view.choices.verbose) "Verbose: every step is noted" else "Share it when something fails", { on(Event.Go(Page.LOG)) })
 }
 
 @Composable

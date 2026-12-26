@@ -146,7 +146,7 @@ class Upkeep(private val modules: Modules) {
     /** Copies [chat] into the chat on the server it belongs to. LocalAI can't add to a chat, so a longer one takes its place. */
     private suspend fun copy(chat: Chat) {
         val choices = modules.settings.use { it.read() }
-        val lines = chat.lines.filter { choices.saveCommands || !it.command }
+        val lines = chat.lines.filter { !it.onServer && (choices.saveCommands || !it.command) }
         if (lines.isNotEmpty()) {
             val before = modules.chats.use { chats -> chats.onServer()?.takeIf { chats.belong(lines, it, choices.chatMinutes) } }?.takeIf { there -> modules.library.use { it.isUntouched(there.id) } }
             val all = before?.lines.orEmpty() + lines

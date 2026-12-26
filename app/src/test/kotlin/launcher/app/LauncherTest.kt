@@ -39,6 +39,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import launcher.contracts.Agent
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
@@ -158,32 +159,82 @@ class LauncherTest {
         picture("answer")
     }
 
-    @Test fun `the chosen agent finds out what the AI can't, in one chat`() {
-        fake.answers["GET /api/chats/agents"] = """{"agents":[{"id":"a1","name":"Home helper"}]}"""
-        fake.answers["POST /api/chats"] = """{"id":"helped"}"""
-        fake.answers["GET /api/chats/helped"] = """{"running":false}"""
-        fake.answers["POST /api/chats/helped/messages"] = """{"started":true}"""
-        fake.answers["GET /api/chats/helped/messages?after=0&limit=1000"] = """{"messages":[{"seq":2,"role":"user","text":"x"}]}"""
-        fake.answers["GET /api/chats/helped/messages?after=2&limit=1000"] = """{"messages":[{"seq":3,"role":"assistant","text":"Rain at noon"}]}"""
+    @Test fun `a verbose log tells what happened, without the words, and can be shared`() {
+        choices = choices.copy(verbose = true)
+        open()
+        fake.wants("open_app", "app" to "Notes")
+        fake.says("Marmalade.")
+        type("Write down my secret plan")
+        answered("Marmalade.")
+        app.orchestrator.on(Event.Go(Page.LOG))
+        waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
+        listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
+        picture("log")
+        while (nextStarted() != null) Unit
+        rule.onNodeWithText("Share the log").performScrollTo().performClick()
+        waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
+        rule.onNodeWithText("Clear it").performScrollTo().performClick()
+        waitFor("an empty log") { "open_app" !in view.log }
+    }
+
+    private val helper = Agent("a1", "Home helper")
+
+    @Test fun `an agent can be the assistant instead of a model`() {
         open()
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("the agents") { view.check.agents.isNotEmpty() }
-        rule.onNodeWithText("Agent on your server").performScrollTo().performClick()
-        rule.onNodeWithText("Home helper").performClick()
-        waitFor("the choice") { view.choices.agent?.id == "a1" }
-        rule.onNodeWithText("Agent on your server").performScrollTo()
-        picture("agent")
+        picture("assistant-model")
+        rule.onNodeWithText("Your assistant").performScrollTo().performClick()
+        rule.onNodeWithText("Home helper, your agent").performClick()
+        waitFor("the choice") { view.choices.agent == helper }
+        rule.onNodeWithText("This phone answers when your server is away").assertExists()
+        picture("assistant-agent")
         app.orchestrator.on(Event.Go(Page.HOME))
         rule.waitForIdle()
-        repeat(2) { time ->
-            fake.wants("ask_agent", "question" to "Will it rain in Uppsala tomorrow?")
-            fake.says("Rain at noon, $time.")
-            type("Will it rain tomorrow?")
-            answered("Rain at noon, $time.")
-        }
-        assertTrue("Rain at noon" in fake.lastMessages().toString())
+        fake.agentReplies += listOf("Rain at noon.", "Sunny.")
+        type("Will it rain tomorrow?")
+        answered("Rain at noon.")
+        type("And on Sunday?")
+        answered("Sunny.")
+        assertTrue("send_message" in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
+        assertEquals("And on Sunday?", fake.agentWasTold()[1])
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
-        assertNull("nothing opens for a question", nextStarted())
+        assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
+        assertTrue(view.lines.all { it.onServer })
+        app.orchestrator.on(Event.NewChat)
+        waitFor("a new chat") { view.choices.agentChat.isEmpty() }
+    }
+
+    @Test fun `an agent uses the phone, and a call still waits for a yes`() {
+        choices = choices.copy(agent = helper)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"open_app","values":{"app":"Clock"}}""", "It is open.", """PHONE {"tool":"call","values":{"person":"Dad"}}""")
+        type("I need to see what time it is")
+        answered("It is open.")
+        assertTrue("org.clock" in OpeningApps.opened)
+        assertTrue(fake.agentWasTold()[1].startsWith("The phone's result:"))
+        type("I should talk to my father now")
+        asked("Call Dad?")
+        assertNull(nextStarted())
+    }
+
+    @Test fun `an agent gets private words only after a yes`() {
+        choices = choices.copy(agent = helper)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALL_LOG)
+        open()
+        fake.agentReplies += """PHONE {"tool":"missed_calls","values":{}}"""
+        type("I wonder who tried to reach me")
+        asked("Give this to your agent?")
+        assertEquals(1, fake.agentWasTold().size)
+    }
+
+    @Test fun `without the server, an agent says so`() {
+        choices = choices.copy(agent = helper)
+        open()
+        waitFor("the start") { !view.check.busy }
+        fake.close()
+        type("Will it rain tomorrow?")
+        waitFor("what is wrong") { "isn't answering" in view.notice }
     }
 
     @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
@@ -498,6 +549,7 @@ class LauncherTest {
         open()
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("a voice") { view.choices.voice == "serena" && view.check.voices.isNotEmpty() }
+        waitFor("the button") { rule.onAllNodesWithText("Hear this voice").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Hear this voice").performScrollTo().performClick()
         waitFor("what is wrong") { "name of a voice" in view.notice }
         assertTrue(fake.asked.filter { it.first == "POST /v1/audio/speech" }.all { JSONObject(it.second).getString("voice") == "serena" })
