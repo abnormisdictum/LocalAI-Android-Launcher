@@ -130,7 +130,7 @@ class CatalogueTest {
     @Test fun `offers an agent what only the phone can do`() {
         val names = catalogue.phoneTools().map { it.name }
         assertTrue("send_message" in names && "read_calendar" in names)
-        assertTrue("search_knowledge" !in names && "remember" !in names)
+        assertTrue(listOf("search_web", "search_knowledge", "remember").none { it in names })
     }
 
     @Test fun `every tool names only its own inputs as optional`() = catalogue.tools(small = false).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }

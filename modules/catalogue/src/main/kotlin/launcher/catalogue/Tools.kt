@@ -110,7 +110,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
 
     private companion object {
         val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "read_notifications", "phone_setting", "read_calendar", "add_to_calendar")
-        val ON_SERVER = setOf("search_knowledge", "remember", "translate")
+        val ON_SERVER = setOf("search_web", "search_knowledge", "remember", "translate")
     }
 }
 
