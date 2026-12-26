@@ -516,6 +516,7 @@ class LauncherTest {
         open()
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("a voice") { view.choices.voice == "serena" && view.check.voices.isNotEmpty() }
+        waitFor("the button") { rule.onAllNodesWithText("Hear this voice").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Hear this voice").performScrollTo().performClick()
         waitFor("what is wrong") { "name of a voice" in view.notice }
         assertTrue(fake.asked.filter { it.first == "POST /v1/audio/speech" }.all { JSONObject(it.second).getString("voice") == "serena" })

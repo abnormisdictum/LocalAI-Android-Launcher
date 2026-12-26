@@ -62,3 +62,11 @@ fun sentences(text: String): List<String> = text
     .replace(Regex("(?s)```.*?(```|\\z)"), " ").replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1").replace(Regex("[*_`#>|~]+"), "")
     .lines().flatMap { it.replace(Regex("^\\s*([-+]|\\d+[.)])\\s+"), "").split(Regex("(?<=[.!?…])\\s+")) }
     .map(String::trim).filter { it.any(Char::isLetterOrDigit) }
+
+/** [text] in the pieces a voice gets one by one: its [sentences], the first of them cut at an early pause, so that the voice can begin sooner. */
+fun spokenPieces(text: String): List<String> = sentences(text).let { all -> all.take(1).flatMap(::cutAtPause) + all.drop(1) }
+
+/** [sentence] in two at its first pause, unless that comes so early that the voice would stop again at once. */
+private fun cutAtPause(sentence: String): List<String> = EARLY_PAUSE.find(sentence)?.let { listOf(it.value.trim(), sentence.drop(it.value.length)) } ?: listOf(sentence)
+
+private val EARLY_PAUSE = Regex("^.{20,}?[,;:–—]\\s+")

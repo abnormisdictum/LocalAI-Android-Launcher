@@ -24,6 +24,13 @@ class ReaderTest {
         assertEquals(listOf("It is noon.", "And sunny."), said)
     }
 
+    @Test fun `begins at the first pause, and says every word once however the answer grows`() = reading { reader ->
+        val answer = "Tomorrow will be mostly sunny, with some rain in the evening. Take a coat."
+        answer.indices.forEach { reader.read(answer.take(it)); if (it == 35) { repeat(5) { yield() }; assertEquals(listOf("Tomorrow will be mostly sunny,"), said) } }
+        reader.finish(answer)
+        assertEquals(answer, said.joinToString(" "))
+    }
+
     @Test fun `says each sentence once, also in the next step of an answer`() = reading { reader ->
         reader.read("Let me look. I")
         reader.finish("Let me look. I will.")

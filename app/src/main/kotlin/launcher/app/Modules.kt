@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import launcher.backend.Agents
@@ -100,6 +101,13 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     /** As [note], for a small [step] that only a verbose log has. It must not hold the person's words. */
     fun detail(step: String) { try { logbook.use { it.detail(step) } } catch (_: Problem) { } }
+
+    /** Starts timing [what]. The first call of what it gives notes how long that took. */
+    fun stopwatch(what: String): () -> Unit {
+        val start = SystemClock.elapsedRealtime()
+        val told = AtomicBoolean()
+        return { if (told.compareAndSet(false, true)) detail("$what after ${SystemClock.elapsedRealtime() - start} ms") }
+    }
 
     private fun showBroken() = view.update { now -> now.copy(broken = slots.filter { it.broken }.map { it.name }) }
 

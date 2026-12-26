@@ -60,7 +60,8 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
         upkeep.needModel(Use.CHAT)
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { showWriting(it); reader?.read(it) } } }
+            val began = modules.stopwatch("First words of the answer")
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { began(); showWriting(it); reader?.read(it) } } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
             // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
