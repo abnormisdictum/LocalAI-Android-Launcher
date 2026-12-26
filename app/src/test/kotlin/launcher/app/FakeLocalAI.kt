@@ -23,6 +23,24 @@ class FakeLocalAI : AutoCloseable {
     /** What the model says, one reply for each time it is asked. */
     val replies = CopyOnWriteArrayList<String>()
 
+    /** What the agent of the chat "helped" answers, one each time it is told something. */
+    val agentReplies = CopyOnWriteArrayList<String>()
+    private val told = CopyOnWriteArrayList<String>()
+
+    private fun agent(key: String): String? = when {
+        key == "GET /api/chats/agents" -> """{"agents":[{"id":"a1","name":"Home helper"}]}"""
+        key == "POST /api/chats" -> """{"id":"helped"}"""
+        key == "GET /api/chats/helped" -> """{"running":false}"""
+        key == "POST /api/chats/helped/messages" -> { told += listOf("user", agentReplies.removeAt(0)); """{"started":true}""" }
+        key.startsWith("GET /api/chats/helped/messages?after=") -> lines(key.substringAfter("after=").substringBefore('&').toInt())
+        else -> null
+    }
+
+    private fun lines(after: Int) = JSONObject().put("messages", JSONArray(told.withIndex().drop(after).map { (index, text) -> JSONObject().put("seq", index + 1).put("role", if (index % 2 == 0) "user" else "assistant").put("text", text) })).toString()
+
+    /** What the agent was told, in order. */
+    fun agentWasTold() = asked.filter { it.first == "POST /api/chats/helped/messages" }.map { JSONObject(it.second).getString("text") }
+
     /** The chats that someone went on with on the server. */
     val touched = CopyOnWriteArrayList<String>()
 
@@ -41,7 +59,7 @@ class FakeLocalAI : AutoCloseable {
         createContext("/") { call ->
             val key = "${call.requestMethod} ${call.requestURI}"
             asked += key to call.requestBody.readBytes().decodeToString()
-            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key] ?: chats(key)
+            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key] ?: agent(key) ?: chats(key)
             val bytes = answer.orEmpty().toByteArray()
             call.sendResponseHeaders(if (answer == null) 404 else 200, bytes.size.toLong().takeIf { it > 0 } ?: -1)
             call.responseBody.use { it.write(bytes) }

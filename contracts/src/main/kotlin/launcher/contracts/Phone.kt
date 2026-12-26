@@ -54,8 +54,8 @@ sealed interface Action {
     data class AddAppointment(val what: Appointment, val calendar: OwnCalendar? = null) : Action
     data class SearchKnowledge(val words: String) : Action
 
-    /** Asks the person's agent on the server, which can search and use files there. */
-    data class AskAgent(val question: String) : Action
+    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. */
+    data class AskAgent(val chat: String, val text: String) : Action
     data class FindAppActions(val words: String) : Action
 }
 

@@ -23,8 +23,7 @@ class CatalogueTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
-    private var agent = ""
-    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { agent }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
 
     private fun said(expected: Action?, vararg words: String) = words.forEach { assertEquals(it, expected, catalogue.command(it)) }
 
@@ -128,11 +127,10 @@ class CatalogueTest {
         assertThrows(Problem::class.java) { action("delete_everything") }
     }
 
-    @Test fun `offers the agent only when one is chosen`() {
-        assertTrue(catalogue.tools(small = true).none { it.name == "ask_agent" })
-        agent = "Home helper"
-        listOf(true, false).forEach { small -> assertTrue("Home helper" in catalogue.tools(small).single { it.name == "ask_agent" }.about) }
-        assertEquals(Action.AskAgent("Rain?"), catalogue.action(ToolCall("1", "ask_agent", mapOf("question" to "Rain?"))))
+    @Test fun `offers an agent what only the phone can do`() {
+        val names = catalogue.phoneTools().map { it.name }
+        assertTrue("send_message" in names && "read_calendar" in names)
+        assertTrue("search_knowledge" !in names && "remember" !in names)
     }
 
     @Test fun `every tool names only its own inputs as optional`() = catalogue.tools(small = false).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }

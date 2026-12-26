@@ -30,8 +30,9 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
     Downloads(view.offline.downloads, on)
 
     Title("Thinking")
-    Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
-    AgentChoice(view) { choose(choices.copy(agent = it)) }
+    Assistant(view) { choose(choices.copy(agent = it)) }
+    if (choices.agent == null) Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
+    else StepsIn(view, on)
 
     Title("Listening")
     Who(view, Use.HEAR, choices.hearModel, { choose(choices.copy(hearModel = it)) }, on)
@@ -80,14 +81,24 @@ private fun PhoneModel(view: View, use: Use, on: (Event) -> Unit) {
     DropDown("Model on this phone", kept?.let { "${it.name}, ${size(it.bytes)}" } ?: "None yet, so your server does it. Tap to download one.", options.map { it.first }) { on(options[it].second) }
 }
 
-/** An agent that the person made on the server, for what the model can't do alone. */
+/** Whom the person talks to: a model, or an agent that they made on the server. */
 @Composable
-private fun AgentChoice(view: View, onChoose: (Agent?) -> Unit) {
+private fun Assistant(view: View, onChoose: (Agent?) -> Unit) {
     val agents = view.check.agents
     val chosen = view.choices.agent
-    if (agents.isEmpty() && chosen == null) return SettingRow("Agent on your server", "Your server has none. Make one in LocalAI to have it search the web, or use files and Knowledge.", {})
-    DropDown("Agent on your server", chosen?.name ?: "None", listOf("None") + agents.map { it.name }) { onChoose(agents.getOrNull(it - 1)) }
-    Words("The assistant asks it for what it can't do alone, such as searching the web or using your files. What the agent may do is set in LocalAI.")
+    if (agents.isEmpty() && chosen == null) return SettingRow("Your assistant", "$MODEL. Make an agent in LocalAI to talk to that instead.", {})
+    DropDown("Your assistant", chosen?.name ?: MODEL, listOf(MODEL) + agents.map { "${it.name}, your agent" }) { onChoose(agents.getOrNull(it - 1)) }
+    if (chosen != null) Words("You talk to ${chosen.name} directly, with the tools and Knowledge you gave it in LocalAI. It can use this phone too, and the launcher still asks before calls and messages.")
+}
+
+/** An agent lives on the server, so a model on the phone can answer while that is away. */
+@Composable
+private fun StepsIn(view: View, on: (Event) -> Unit) {
+    val allowed = view.choices.phoneUse[Use.CHAT] != PhoneUse.NEVER
+    SwitchRow("This phone answers when your server is away", "With a model on this phone, without your agent's tools", allowed) { yes ->
+        on(Event.Choose(view.choices.copy(phoneUse = view.choices.phoneUse + (Use.CHAT to if (yes) PhoneUse.WHEN_AWAY else PhoneUse.NEVER))))
+    }
+    if (allowed) PhoneModel(view, Use.CHAT, on)
 }
 
 /** One of the voices that the server names for the model, or the server's own choice. */
@@ -108,6 +119,7 @@ private fun VoiceName(choices: Choices, on: (Event) -> Unit) {
     OutlinedTextField(name, { name = it; on(Event.Choose(choices.copy(voice = it.trim()))) }, Modifier.fillMaxWidth(), label = { Text("Voice name, or empty for the server's choice") }, singleLine = true)
 }
 
+private const val MODEL = "An AI model"
 private const val OWN = "The server's choice"
 private val WHO = mapOf(PhoneUse.NEVER to "Your server", PhoneUse.WHEN_AWAY to "Your server, or this phone when it is away", PhoneUse.ALWAYS to "This phone")
 private val PAUSES = mapOf(Pause.SHORT to "Answer quickly", Pause.NORMAL to "Answer after about a second", Pause.LONG to "Give me time, about two seconds")

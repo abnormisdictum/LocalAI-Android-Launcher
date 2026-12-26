@@ -1,7 +1,7 @@
 package launcher.contracts
 
-/** One line of a conversation as it is shown and saved: the person's or the assistant's. A [command] was done without the AI. */
-data class Line(val mine: Boolean, val text: String, val at: Long, val command: Boolean = false)
+/** One line of a conversation as it is shown and saved: the person's or the assistant's. A [command] was done without the AI. [onServer] when it is in a chat with an agent there already. */
+data class Line(val mine: Boolean, val text: String, val at: Long, val command: Boolean = false, val onServer: Boolean = false)
 
 /** A conversation. [copied] is true once nothing of it is left to copy to the server. */
 data class Chat(val id: String, val lines: List<Line> = emptyList(), val copied: Boolean = false) {

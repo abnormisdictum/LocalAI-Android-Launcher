@@ -44,7 +44,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
-        agentChat = text("agentChat"),
+        agentChat = text("agentTalk"),
         agentChatAt = store.getLong("agentChatAt", 0),
         verbose = store.getBoolean("verbose", false),
     )
@@ -79,7 +79,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("agent", choices.agent?.id)
         putString("agentName", choices.agent?.name)
         putString("agentProject", choices.agent?.project)
-        putString("agentChat", choices.agentChat)
+        putString("agentTalk", choices.agentChat)
         putLong("agentChatAt", choices.agentChatAt)
         putBoolean("verbose", choices.verbose)
         apply()

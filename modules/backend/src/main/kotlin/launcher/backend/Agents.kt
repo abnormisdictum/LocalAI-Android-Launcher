@@ -1,12 +1,18 @@
 package launcher.backend
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import launcher.contracts.Agent
 import launcher.contracts.Problem
 import launcher.contracts.Refused
+import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import org.json.JSONObject
 
@@ -22,32 +28,53 @@ class Agents(private val wire: Wire) {
 
     /** Begins a chat with [agent] and gives its id. [model] thinks when the agent has none of its own. An agent of another project keeps its chats there. */
     suspend fun begin(agent: Agent, model: String, project: String): String =
-        wire.json("POST", CHATS, JSONObject().put("title", "Asked from the launcher").put("agent_id", agent.id).put("model", model).put("project_id", agent.project.ifEmpty { project })).getString("id")
+        wire.json("POST", CHATS, JSONObject().put("title", "Launcher").put("agent_id", agent.id).put("model", model).put("project_id", agent.project.ifEmpty { project })).getString("id")
 
     /** Whether the chat [id] is still there. */
     suspend fun has(id: String): Boolean = try { state(id); true } catch (gone: Problem) { if ((gone.cause as? Refused)?.code == 404) false else throw gone }
 
-    /** Asks [question] in the chat [id] and waits for the answer. When nobody waits any more, the agent stops too. */
-    suspend fun ask(id: String, question: String): String {
+    /**
+     * Gives [text] to the agent in the chat [id] and waits for its answer. [onWords] hears it as far as it is
+     * written, and nothing when the agent begins anew after using a tool. When nobody waits any more, the agent stops too.
+     */
+    suspend fun ask(id: String, text: String, onWords: (String) -> Unit): String = coroutineScope {
         val before = lines(id, 0).lastOrNull()?.getLong("seq") ?: 0
+        val ended = Channel<Unit>(Channel.CONFLATED)
+        val listening = listen(id, onWords) { ended.trySend(Unit) }
         var answered = false
         try {
-            wire.json("POST", "${path(id)}/messages", JSONObject().put("text", question))
-            val answer = withTimeoutOrNull(MOST_MS) { answerAfter(id, before) } ?: throw Problem("The agent took too long, so it was stopped.")
+            wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text))
+            val answer = withTimeoutOrNull(MOST_MS) { answerAfter(id, before, ended) } ?: throw Problem("The agent took too long, so it was stopped.")
             answered = true
-            return answer
+            answer
         } finally {
+            listening.cancel()
             if (!answered) withContext(NonCancellable) { stop(id) }
         }
     }
 
-    private suspend fun answerAfter(id: String, before: Long): String {
+    /** Follows the chat [id] from now on. It only shows the answer sooner, so nothing is said when it fails: the answer is asked for as well. */
+    private suspend fun CoroutineScope.listen(id: String, onWords: (String) -> Unit, onEnd: () -> Unit): Job {
+        val open = CompletableDeferred<Unit>()
+        val listening = launch {
+            try {
+                wire.ask(WebRequest("GET", "${path(id)}/events")) { stream -> open.complete(Unit); readChat(events(stream), onWords, onEnd) }
+            } catch (_: Problem) {
+                open.complete(Unit)
+            }
+        }
+        withTimeoutOrNull(OPEN_MS) { open.await() }
+        return listening
+    }
+
+    /** Looks for the answer whenever a turn [ended], and now and then in case that wasn't heard. */
+    private suspend fun answerAfter(id: String, before: Long, ended: Channel<Unit>): String {
         while (true) {
             val state = state(id)
             if (state.optJSONObject("host_consent") != null) throw Problem("The agent wants to run a command that needs your yes in LocalAI, so it was stopped.")
             val last = if (state.optBoolean("running")) null else lines(id, before).lastOrNull { it.text("role") in setOf("assistant", "failure") }
             if (last != null) return if (last.text("role") == "failure") throw Problem("The agent couldn't finish: ${last.text("text")}") else withoutThoughts(last.text("text")).take(MOST_LETTERS)
-            delay(LOOK_MS)
+            withTimeoutOrNull(LOOK_MS) { ended.receive() }
         }
     }
 
@@ -69,7 +96,18 @@ class Agents(private val wire: Wire) {
         const val CHATS = "/api/chats"
         const val PAGE = 1_000
         const val LOOK_MS = 700L
+        const val OPEN_MS = 2_000L
         const val MOST_MS = 5 * 60_000L
         const val MOST_LETTERS = 8_000
+    }
+}
+
+/** Reads what a chat tells while an agent works: its words in pieces, the tools it uses, and the end of each turn. */
+private fun readChat(events: Sequence<JSONObject>, onWords: (String) -> Unit, onEnd: () -> Unit) {
+    val words = StringBuilder()
+    for (event in events) when (event.text("kind")) {
+        "text" -> onWords(withoutThoughts(words.append(event.text("text")).toString()))
+        "turn_start", "tool_start" -> { words.clear(); onWords("") }
+        "turn_end" -> onEnd()
     }
 }

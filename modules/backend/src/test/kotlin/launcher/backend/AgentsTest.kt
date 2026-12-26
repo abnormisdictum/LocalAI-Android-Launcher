@@ -53,24 +53,32 @@ class AgentsTest {
     }
 
     @Test fun `gives the answer to this question`() = runBlocking {
-        assertEquals("Yes, at noon.", agents.ask("c1", "Rain?"))
+        assertEquals("Yes, at noon.", agents.ask("c1", "Rain?") {})
         assertFalse(stopped())
+    }
+
+    @Test fun `hears the answer while it is written, anew after each tool`() = runBlocking {
+        answers["GET /api/chats/c1/events"] = listOf(""""kind":"text","text":"Let me """", """"kind":"text","text":"look."""", """"kind":"tool_start","tool":{"name":"web"}""", """"kind":"reasoning","text":"Hm"""", """"kind":"text","text":"Yes, at noon."""", """"kind":"turn_end"""")
+            .joinToString("") { "event: x\ndata: {$it}\n\n" }
+        val heard = mutableListOf<String>()
+        assertEquals("Yes, at noon.", agents.ask("c1", "Rain?") { synchronized(heard) { heard += it } })
+        assertEquals(listOf("Let me ", "Let me look.", "", "Yes, at noon."), heard)
     }
 
     @Test fun `tells why the agent failed`() {
         answers["GET /api/chats/c1/messages?after=2&limit=1000"] = """{"messages":[{"seq":3,"role":"failure","text":"No model"}]}"""
-        assertTrue("No model" in assertThrows(Problem::class.java) { runBlocking { agents.ask("c1", "Rain?") } }.message)
+        assertTrue("No model" in assertThrows(Problem::class.java) { runBlocking { agents.ask("c1", "Rain?") {} } }.message)
     }
 
     @Test fun `stops an agent that waits for a yes`() {
         answers["GET /api/chats/c1"] = """{"running":true,"host_consent":{"command":"rm"}}"""
-        assertThrows(Problem::class.java) { runBlocking { agents.ask("c1", "Rain?") } }
+        assertThrows(Problem::class.java) { runBlocking { agents.ask("c1", "Rain?") {} } }
         assertTrue(stopped())
     }
 
     @Test fun `stops the agent when the person stops`() = runBlocking {
         answers["GET /api/chats/c1"] = """{"running":true}"""
-        val asking = launch { agents.ask("c1", "Rain?") }
+        val asking = launch { agents.ask("c1", "Rain?") {} }
         asked.await()
         asking.cancelAndJoin()
         assertTrue(stopped())

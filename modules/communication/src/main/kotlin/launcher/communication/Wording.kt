@@ -13,7 +13,7 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.Reply -> Card.Confirm("Reply to ${action.to.from}?", listOf(action.to.from to action.to.app) + message(action.text, action.language, action.original), "Send", "Don't send")
     is Action.Remember -> Card.Confirm("Remember this?", listOf("In the Launcher project's memory" to action.note), "Remember", "No")
     is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", listOf("What" to action.what.title, "When" to whenIs(action.what), "Calendar" to action.calendar?.name.orEmpty()).filter { it.second.isNotEmpty() }, "Add", "Don't add")
-    is Action.AskAgent -> Card.Confirm("Ask your agent this?", listOf("On your server" to action.question), "Ask", "Don't ask")
+    is Action.AskAgent -> Card.Confirm("Give this to your agent?", listOf("On your server" to action.text), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
@@ -49,7 +49,7 @@ fun doing(action: Action): String = when (action) {
     is Action.AddAppointment -> "It's in your calendar"
     is Action.MissedCalls -> "Looking at missed calls"
     is Action.SearchKnowledge -> "Searching Knowledge"
-    is Action.AskAgent -> "Asking your agent"
+    is Action.AskAgent -> "Your agent is working on it"
     is Action.FindAppActions -> "Looking through your apps"
 }
 

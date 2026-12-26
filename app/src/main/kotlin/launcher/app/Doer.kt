@@ -21,17 +21,15 @@ class Outcome(val text: String, val words: Whose = Whose.OWN)
 
 /** Takes an action from a wish to its end: fills in what is missing, has it checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
-    private val agent = AgentKeeper(modules, upkeep)
-
-    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. */
-    suspend fun perform(wish: Action, aloud: Boolean, words: Whose): Outcome {
+    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly. */
+    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onWords: (String) -> Unit = {}): Outcome {
         val action = complete(wish, aloud)
         when (val verdict = modules.security.use { it.check(action, phone.isLocked, words) }) {
             is Verdict.No -> throw Problem(verdict.why)
             Verdict.Ask -> if (!consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.")
             Verdict.Go -> Unit
         }
-        return Outcome(act(action), modules.security.use { it.wordsOf(action) })
+        return Outcome(act(action, onWords), modules.security.use { it.wordsOf(action) })
     }
 
     /** [action] with the person's number, and with its text in the language it should be sent in. */
@@ -62,7 +60,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     }
 
     /** Does [action] and tells what came of it. */
-    private suspend fun act(action: Action): String {
+    private suspend fun act(action: Action, onWords: (String) -> Unit): String {
         when (action) {
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
@@ -84,10 +82,15 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
             is Action.MissedCalls -> return missedCalls()
             is Action.SearchKnowledge -> return knowledge(action.words)
-            is Action.AskAgent -> return agent.ask(action)
+            is Action.AskAgent -> return askAgent(action, onWords)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
         }
         return doing(action)
+    }
+
+    private suspend fun askAgent(action: Action.AskAgent, onWords: (String) -> Unit): String {
+        modules.communication.use { talk -> talk.show { it.copy(doing = doing(action)) } }
+        return modules.agents.use { it.ask(action.chat, action.text, onWords) }
     }
 
     private fun openLink(action: Action) {

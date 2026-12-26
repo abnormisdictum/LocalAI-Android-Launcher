@@ -36,7 +36,7 @@ internal fun readReply(answer: InputStream, onWords: (String) -> Unit): Message 
 }
 
 /** The JSON of each "data:" line, up to the one that says the stream is done. */
-private fun events(answer: InputStream): Sequence<JSONObject> = answer.bufferedReader().lineSequence()
+internal fun events(answer: InputStream): Sequence<JSONObject> = answer.bufferedReader().lineSequence()
     .filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }
     .takeWhile { it != "[DONE]" }.filter(String::isNotEmpty).map(::JSONObject)
 
